@@ -346,7 +346,7 @@ def test_tour_targets_exist_on_the_pages_they_point_at(store):
 def test_tour_script_is_not_inline_and_the_data_only_shows_while_running(store):
     c = local_client(store)
     r = c.get("/")
-    assert '<script src="/static/app.js"' in r.text
+    assert '<script src="/static/app.js?v=' in r.text
     assert "startTour" in c.get("/static/app.js").text and "tour-pop" in c.get("/static/style.css").text
     c.post("/tour/skip", follow_redirects=False)
     assert 'id="tour-data"' not in c.get("/").text

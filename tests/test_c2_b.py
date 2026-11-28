@@ -141,7 +141,7 @@ def test_csp_header_on_every_page(store):
         csp = c.get(path).headers["content-security-policy"]
         assert "script-src 'self'" in csp and "object-src 'none'" in csp and "frame-ancestors 'none'" in csp
     page = c.get("/").text
-    assert '<script src="/static/htmx.min.js"' in page and '<script src="/static/app.js"' in page
+    assert '<script src="/static/htmx.min.js?v=' in page and '<script src="/static/app.js?v=' in page
 
 
 def test_templates_have_no_inline_code():

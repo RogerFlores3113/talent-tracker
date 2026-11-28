@@ -165,3 +165,14 @@ def test_share_file_name_never_uses_the_note(store):
     assert "secret" not in res.headers["content-disposition"] and "shortlist-" in res.headers["content-disposition"]
     js = (ROOT / "src/talent/static/share.js").read_text()
     assert "note.value" not in js
+
+
+# ---------------------------------------------------------------- static files and updates
+def test_static_files_are_rechecked_and_pages_name_the_version(store):
+    from talent import __version__
+    c = local_client(store)
+    assert c.get("/static/app.js").headers["cache-control"] == "no-cache"
+    assert c.get("/settings").headers["cache-control"] == "no-store"
+    html = c.get("/settings").text
+    assert f'/static/app.js?v={__version__}"' in html
+    assert f'/static/style.css?v={__version__}"' in html
