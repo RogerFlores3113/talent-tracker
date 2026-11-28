@@ -72,7 +72,7 @@
 <details class="panel"><summary>Kept ({{ kept | length }})</summary>
   <ul class="prospects done">{% for p in kept %}
     <li>{% if p.candidate_id %}<a href="/candidates/{{ p.candidate_id }}">{{ p.name }}</a>{% else %}{{ p.name }}{% endif %}{% if p.stage %} <span class="muted">· {{ p.stage }}</span>{% endif %} <span class="fine">kept {{ p.decided_at | ago }}</span>
-      {% if p.thin %}<a class="small" href="/candidates/{{ p.candidate_id }}#refresh">Refresh with Claude</a>{% endif %}</li>
+      {% if p.thin %}<a class="small" href="/candidates/{{ p.candidate_id }}#refresh">Refresh with AI</a>{% endif %}</li>
   {% endfor %}</ul>
 </details>
 {% endif %}

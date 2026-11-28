@@ -317,7 +317,7 @@ def test_plan_page_forms_and_wording(store):
     assert "Added the seat" in flash_of(r)
     html = c.get("/plan").text
     assert "Founding backend" in html and "Behind" in html and "What to do this week" in html
-    assert "Plan my week with Claude" in html and "—" not in html and "–" not in html
+    assert "Plan my week with AI" in html and "—" not in html and "–" not in html
     sid = plan.seats(store)[0]["id"]
     r = c.post("/plan/seat", data={"seat_id": str(sid), "role": "Founding backend", "job_id": "",
                                     "target_start": "", "status": "open"}, follow_redirects=False)

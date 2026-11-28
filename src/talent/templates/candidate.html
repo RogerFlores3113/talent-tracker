@@ -160,7 +160,7 @@
 
   <h2 id="refresh">Refresh with AI</h2>
   <p class="fine">Ask Claude to look up their current role and update this profile.</p>
-  {{ recipe_buttons(refresh_prompt, "Refresh with Claude") }}
+  {{ recipe_buttons(refresh_prompt, "Refresh with AI") }}
 
   <form method="post" action="/candidates/{{ c.id }}/delete" data-confirm="Delete {{ c.name }}? This also removes their timeline and job stages, and can't be undone. Copies stay in automatic backups until they roll off.">
     <button class="link danger" type="submit">Delete candidate</button>

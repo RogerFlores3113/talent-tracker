@@ -49,7 +49,7 @@
   <a class="btn small" href="/candidates/new?job_id={{ job.id }}">Add someone new</a>
   <details class="ai-source" id="find-people" {{ 'open' if request.query_params.get('find') }}><summary>Find new people with AI</summary>
     <p class="fine">Claude searches your saved candidates first, then puts new people on this job's <a href="/jobs/{{ job.id }}/shortlist">Shortlist</a> for you to keep or pass.</p>
-    {{ recipe_buttons(prompt, "Source with Claude") }}
+    {{ recipe_buttons(prompt, "Source with AI") }}
   </details>
 </div>
 <div id="add-results">{% include "_add_results.html" %}</div>

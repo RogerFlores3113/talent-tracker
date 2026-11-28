@@ -6,6 +6,7 @@ All notable changes to Talent Search. Newest first.
 
 ### Update check
 - Talent Search asks GitHub for its newest version each time it starts and every six hours, instead of once a day, so the notice names the version that is really out.
+- AI buttons now read "Do it with AI", "Plan my week with AI" and so on, instead of naming Claude.
 
 ## [0.2.5] - 2026-11-27
 

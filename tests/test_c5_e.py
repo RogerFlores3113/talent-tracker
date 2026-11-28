@@ -161,7 +161,7 @@ def test_kept_list_shows_stage_and_refresh_for_thin_records(store):
     res = shortlist.propose(store, job["id"], [{"name": "Kim Ode", "linkedin_url": "https://linkedin.com/in/kim-ode"}])
     shortlist.keep(store, job["id"], res["added"][0]["id"])
     page = local_client(store).get(f"/jobs/{job['id']}/shortlist").text
-    assert "· Sourced" in page and "Refresh with Claude" in page
+    assert "· Sourced" in page and "Refresh with AI" in page
 
 
 # ------------------------------------------------------------- 4. intro emails

@@ -120,7 +120,7 @@ def linkedin_profile(url: str | None) -> str | None:
 
 
 def refresh_candidate(c: dict, guard: bool = False) -> str:
-    """The candidate page's "Refresh with Claude": update someone already saved, never save them again.
+    """The candidate page's "Refresh with AI": update someone already saved, never save them again.
 
     Built from the candidate id and LinkedIn URL only. The recruiter pastes it as their own message, so the
     saved name (which an import or an AI could have set to anything) stays out of it. Only a linkedin.com
