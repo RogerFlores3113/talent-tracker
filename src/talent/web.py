@@ -3277,6 +3277,10 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             notice = f"Logged the {label.lower()} to {cand['name']}."
         return back(request, f"/jobs/{job_id}#followups", notice=notice)
 
+    @app.get("/companies", response_class=HTMLResponse)
+    def companies_page(request: Request):
+        return page(request, "companies.html", rows=reports.companies(store))
+
     # ------------------------------------------------------------ clients
     @app.get("/clients", response_class=HTMLResponse)
     def clients_page(request: Request):
@@ -4601,7 +4605,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
 
     # ----------------------------------------------------- AI app setup
     def fit_app(status: dict[str, Any] | None = None) -> str:
-        """The AI app this computer has, for the Connect page's first panel and the tour's app menu."""
+        """The AI app this computer has, for the tour's app menu."""
         status = status or integrations.claude_status()
         return ("claude" if status["installed"] else "codex" if integrations.codex_config_path().parent.is_dir()
                 else "lmstudio" if integrations.lmstudio_config_path().parent.is_dir() else "claude")
@@ -4635,7 +4639,6 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             skill_info=skills.skill_info(),
             plugin_commands=skills.CLAUDE_CODE_SLASH_COMMANDS,
             restarts=integrations.restart_supported(),
-            fit_app=fit_app(status),
         )
 
     def _found_ctx() -> dict[str, Any]:

@@ -261,10 +261,10 @@ review matter more than the scan); text the AI reads from other sources (email, 
 - **Candidates** (`/candidates`): dense, sortable table with skill filter and paging.
 - **Candidate page:** skills, last contacted with a one-click "I contacted them
   today", work history, jobs with a stage menu, timeline with a log form, and
-  "Refresh with Claude".
+  "Refresh with AI".
 - **Jobs:** list with status tabs; each job has a board (drag or menu) or a
   table grouped by stage (the choice is remembered), add-existing search,
-  "Source with Claude", and a stages editor.
+  "Source with AI", and a stages editor.
 - **Add:** option cards (AI app, paste a resume, CSV import, form). Paste runs
   a local parser and shows the form to check; the Claude option sends the whole
   text in a prompt.

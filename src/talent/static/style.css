@@ -280,8 +280,6 @@ select { padding: var(--space-2) var(--space-2); }
 .stage { text-transform: capitalize; font-weight: 600; }
 .plain { padding-left: var(--space-4); }
 .connect-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); margin-bottom: var(--space-4); }
-.connect-three { grid-template-columns: repeat(3, 1fr); }
-@media (max-width: 900px) { .connect-three { grid-template-columns: 1fr; } }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-5); margin-bottom: var(--space-4); box-shadow: var(--shadow); position: relative; }
 .panel:focus-within::before { content: ""; position: absolute; top: -1px; left: var(--radius); right: var(--radius); height: 3px; border-radius: 0 0 var(--space-1) var(--space-1); background: var(--rule); }
 .panel > :last-child { margin-bottom: 0; }
@@ -437,6 +435,9 @@ table.dense:focus-visible { outline: 2px solid var(--accent); outline-offset: 2p
 .t-interview.cancelled .when { text-decoration: line-through; color: var(--muted); }
 .timeline li.struck > div:not(.fine) { text-decoration: line-through; color: var(--muted); }
 .iv-edit { margin-top: var(--space-1); } .iv-edit form { margin: var(--space-1) var(--space-2) var(--space-1) 0; }
+.overview > section + section { border-top: 1px solid var(--line); margin-top: var(--space-5); padding-top: var(--space-5); }
+.overview .sec-head { margin-top: 0; }
+.overview .sec-head h2 { font-size: var(--fs-xl); line-height: 1.25; }
 .today .later { margin-top: var(--space-4); } .add-todo input[type=text] { min-width: 16em; }
 .add-todo { display: flex; flex-wrap: wrap; margin-top: var(--space-3); } .add-todo input[type=text] { flex: 1 1 16em; } .add-todo select { max-width: 22em; min-width: 0; } .add-todo .btn { white-space: nowrap; }
 .job-facts { margin: 2px 0 0; } .omit-stages { flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-bottom: var(--space-2); }
@@ -690,9 +691,8 @@ td.pickcell, th.pickcell { width: 1%; text-align: center; }
   .stage-form.unsent select[data-stage-pick], #tbl-move.unsent { border-style: dashed; }
 }
 
-/* Connect page: long commands wrap, and the three app cards stack on mid-size screens. */
+/* Connect page: long commands wrap. */
 .connect-grid pre.code, #claude-code-panel pre.code { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: visible; }
-@media (max-width: 1300px) { .connect-three { grid-template-columns: 1fr; } }
 .btn.link { background: none; border: none; padding: 0; min-height: 0; text-decoration: underline; color: var(--accent, inherit); font: inherit; cursor: pointer; }
 .btn.link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 

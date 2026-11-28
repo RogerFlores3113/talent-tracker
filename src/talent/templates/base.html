@@ -16,6 +16,7 @@
     <nav aria-label="Main">
       {% set nav_items = [('/', 'Today', path == '/'),
         ('/candidates', 'Candidates', path.startswith('/candidates') and path != '/candidates/new'),
+        ('/companies', 'Companies', path == '/companies'),
         ('/jobs', 'Jobs', path.startswith('/jobs')),
         ('/interviews', 'Interviews', path == '/interviews'),
         ('/clients', 'Reports' if inhouse() else 'Clients', path.startswith('/clients'))] %}

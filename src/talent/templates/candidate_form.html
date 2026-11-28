@@ -20,7 +20,7 @@
 {% elif dupe %}<p class="flash warn">Looks like <a href="/candidates/{{ dupe.id }}">{{ dupe.name }}</a> is already here. {{ 'They are already saved, and saving will add these details to their profile.' if dupe_same_id else "Open them first, so you don't add the same person twice." }}</p>{% endif %}
 <details class="panel"><summary>Rather let AI read the whole thing?</summary>
   <p class="fine">Claude fills every field, including work history and skills.</p>
-  {{ recipe_buttons(prompt, "Do it with Claude") }}
+  {{ recipe_buttons(prompt, "Do it with AI") }}
 </details>
 {% else %}
 <h1>Edit {{ c.name }}</h1>

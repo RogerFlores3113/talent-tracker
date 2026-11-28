@@ -6,6 +6,7 @@ Roger made these choices while building the app. Follow them in new work so they
 
 - Color marks state only: the primary action, the current place (nav, section index), focus, selection, and errors or warnings. Metadata is muted text separated by middots, never a colored pill or badge per category.
 - No gradients, glows, emoji or decorative icons on new elements. The header gradient is the theme's and stays the one exception.
+- AI-action buttons ("Do X with AI") use `.btn.ai`, an accent outline with accent text, and only AI actions get it, so a person can tell at a glance which buttons hand work to their AI app.
 - Use the CSS tokens in `static/style.css` (`--surface`, `--line`, `--muted`, `--accent`, the `--space-*` scale) so every theme follows. Never hard-code a color.
 - A floating element (save bar, update toast) is a plain panel: `--surface` background, `--line` border, `--shadow-up`. It sits in the bottom right, `var(--space-5)` from the edges, and spans the width on screens 640px wide or less.
 

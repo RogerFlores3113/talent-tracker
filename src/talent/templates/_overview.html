@@ -51,7 +51,7 @@
   <section class="today">
     <div class="sec-head">
       <h2>{% if today['items'] %}{{ today['items'] | length }} thing{{ '' if today['items'] | length == 1 else 's' }} to do{% else %}Nothing needs you today{% endif %}</h2>
-      {% if today['items'] %}{{ recipe_buttons(recipes_plan, "Plan my day with Claude", small=True) if recipes_plan }}{% endif %}
+      {% if today['items'] %}{{ recipe_buttons(recipes_plan, "Plan my day with AI", small=True) if recipes_plan }}{% endif %}
     </div>
     {% if not today['items'] %}
     <p class="none">No interviews, stuck candidates or follow-ups right now. You can choose what shows here in <a href="/settings">Settings</a>.</p>
