@@ -19,7 +19,7 @@ def test_every_chip_has_count_and_tooltip(store, client):
     _many(store)
     for url in ("/", "/candidates"):
         page = client.get(url).text
-        chips = re.findall(r'<a class="chip saved-link"[^>]*>', page)
+        chips = re.findall(r'<a class="(?:chip|btn small) saved-link"[^>]*>', page)
         assert len(chips) == 9
         assert all('title="python"' in c and "1 person" in c for c in chips), url
     assert all(r["count"] == 1 for r in store.list_saved_searches(counts=True))

@@ -32,12 +32,11 @@ def test_saved_searches_area_is_never_an_empty_bar(store, client):
     page = client.get("/candidates").text
     bar = page[page.index('id="saved-searches"'):]
     bar = bar[:bar.index("</div>")]
-    assert "Saved searches: none yet." in bar
-    assert "Run a search or pick a filter" in bar
-    # with a search on, the hint gives way to the Save this search control
+    assert "Saved searches" in bar and "None yet." in bar and "Save this search" not in bar
+    # with a search on, a Save this search button shows
     page = client.get("/candidates", params={"q": "python"}).text
     bar = page[page.index('id="saved-searches"'):]
-    assert "Save this search" in bar and "Run a search or pick a filter" not in bar[:bar.index("</details>")]
+    assert "Save this search" in bar and "None yet." in bar
 
 
 def test_interviews_step_shows_the_heading_and_the_calendar():

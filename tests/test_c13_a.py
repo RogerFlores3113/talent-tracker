@@ -133,7 +133,7 @@ def test_row_edge_and_wording(store):
     assert html.count('class="hlrow"') == 6  # everyone with a picked skill
     row = html[html.index('data-edge="yellow"'):]
     assert row.count("hlrow") >= 1
-    assert "People with more of these skills come first; when it's a tie, the skill you picked first wins. Nobody is hidden." in html
+    assert "People with more of these skills come first" not in html and "How does this work?" not in html
     assert "ainbow" not in html
 
 

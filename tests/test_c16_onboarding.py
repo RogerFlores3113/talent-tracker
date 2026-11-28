@@ -60,13 +60,9 @@ def test_candidates_explanations_are_folded_under_one_details(store):
     for i in range(3):
         store.add_candidate(name=f"Ana {i}", tags=["python"])
     html = local_client(store).get("/candidates", params={"q": "python OR go", "hl": "python"}).text
-    d = html[html.index('<details class="how-details"'):]
-    d = d[:d.index("</details>")]
-    assert "How does this work?" in d and "People with more of these skills come first" in d
-    # the plain-language reading stays on the visible line, not inside the fold
-    assert "How we read your search" not in d
-    before = html[:html.index('<details class="how-details"')]
-    assert "How we read your search" in before and "People with more of these skills" not in before
+    assert "How does this work?" not in html and 'class="how-works"' not in html
+    assert "People with more of these skills" not in html and "Sorted by" not in html
+    assert html.index('id="results-count"') < html.index('id="how-read"') < html.index('id="cand-table"')
 
 
 def test_candidates_empty_state_has_next_steps(store):
@@ -82,7 +78,7 @@ def test_settings_theme_note_says_claude_need_not_restart(store):
 def test_bulk_bar_folds_until_someone_is_ticked(store):
     store.add_candidate(name="Ana Ruiz")
     html = local_client(store).get("/candidates").text
-    assert html.count("data-needs-ticks") >= 2 and "data-when-empty" in html
+    assert html.count("data-needs-ticks") >= 2 and "Tick rows in the table" not in html and "data-when-empty" not in html
     assert 'form.querySelectorAll("[data-needs-ticks]")' in JS
 
 
@@ -96,3 +92,53 @@ def test_tour_text_uses_the_connect_page_button_names():
 def test_import_result_has_no_command_line_hint(store):
     html = (SRC / "templates" / "import.html").read_text()
     assert "talent sync" not in html
+
+
+def _candidates_page(store, **params):
+    store.add_candidate(name="Ana Ruiz", location="Austin", tags=["python"], source="referral")
+    return local_client(store).get("/candidates", params=params).text
+
+
+def test_candidates_search_line_has_only_search_location_and_job(store):
+    store.add_job("Backend Engineer", company="Acme")
+    html = _candidates_page(store)
+    line = html[html.index('class="searchline"'):]
+    line = line[:line.index("</div>")]
+    assert re.findall(r'<(?:input|select) [^>]*name="(\w+)"', line) == ["q", "location", "job"]
+    assert ">Go</button>" in line
+
+
+def test_candidates_other_filters_sit_in_more_filters_and_still_filter(store):
+    store.add_job("Backend Engineer", company="Acme")
+    html = _candidates_page(store)
+    more = html[html.index('<details class="more-filters"'):]
+    more = more[:more.index("</details>")]
+    for name in ("tag", "source", "title", "company"):
+        assert f'name="{name}"' in more
+    assert 'name="source"' in more and ">referral (1)</option>" in more
+    c = local_client(store)
+    assert "Ana Ruiz" in c.get("/candidates?source=referral").text
+    assert "Ana Ruiz" not in c.get("/candidates?source=nobody").text
+    assert "Ana Ruiz" in c.get("/candidates?tag=python").text
+    assert 'class="more-filters" open' in c.get("/candidates?source=referral").text
+    assert 'class="more-filters" open' not in html
+
+
+def test_candidates_search_section_order_and_tips_drawer(store):
+    html = _candidates_page(store, q="python")
+    order = [html.index(x) for x in ('class="more-filters"', 'id="saved-searches"', 'id="tips-btn"',
+                                     'class="search-end"', 'id="hl-add-form"', 'id="bulk-form"', 'id="cand-table"')]
+    assert order == sorted(order)
+    assert 'aria-expanded="false" aria-controls="search-tips-panel"' in html
+    panel = html[html.index('id="search-tips-panel"'):]
+    assert 'hidden>' in panel[:200] and "python NEAR django" in panel and "data-drawer-close" in panel
+    assert 'class="search-tips"' not in html[:html.index('id="tips-btn"')]
+
+
+def test_candidates_top_drops_the_extra_text(store):
+    store.add_candidate(name="Gus Engel", current_title="Engineer", tags=["go"])
+    html = _candidates_page(store, q="title:engineer skil:go")
+    for gone in ('Type a skill, or "title: "', "Remote means the location says remote", "Colored first",
+                 "Tick rows in the table", "How does this work?", "Sorted by label color", 'id="hl-add-help"'):
+        assert gone not in html
+    assert "0 people ticked" in html and "How we read your search" in html

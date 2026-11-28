@@ -270,9 +270,9 @@ def test_a_typed_search_is_best_match_first_and_a_column_can_be_chosen(store):
     c = local_client(store)
     html = c.get("/candidates", params={"q": "python", "sort": "name"}).text
     names = re.findall(r'class="card-name"[^>]*>([^<]+)<|<a href="/candidates/\d+">([^<]+)</a>', html)
-    assert "Best match first" in html
+    assert "Sorted by" not in html
     html2 = c.get("/candidates", params={"q": "python", "qsort": "name", "qdir": "asc"}).text
-    assert "Sorted by name, low to high" in html2 and "Back to best match first" in html2
+    assert "Sorted by" not in html2 and "Back to best match first" in html2
     assert html2.index("Amy Adams") < html2.index("Zed Zimmer")
     assert 'href="/candidates?' in html and "qsort=name" in html  # headings are links while searching
 

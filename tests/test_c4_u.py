@@ -197,7 +197,7 @@ def test_found_via_is_searchable_and_hits_show_jobs(store):
     only = structured(call(server, "search_candidates", query="", source="linkedin"))["results"]
     assert [r["name"] for r in only] == ["Alex Kim"]
     table = local_client(store).get("/candidates?q=referral").text
-    assert "Dana Okafor" in table and "Found via: Any source" in table
+    assert "Dana Okafor" in table and "Found via <select name=\"source\"" in table and "Any source" in table
 
 
 def test_a_job_title_as_job_id_gets_a_plain_error(store):
