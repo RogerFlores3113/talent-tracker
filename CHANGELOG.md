@@ -13,6 +13,9 @@ All notable changes to Talent Search. Newest first.
 - The Connect page shows Claude Desktop and Codex and ChatGPT side by side at the top. Opening it never connects anything by itself.
 - A Companies tab lists every company in your people and jobs, with who works there now, who worked there before and its open jobs.
 
+### Settings
+- Settings save themselves. Change a box, a choice or a number and it is kept at once, with a short Saved. note at the bottom right. The save bar is gone.
+
 ## [0.2.5] - 2026-11-27
 
 ### Update notice and footer

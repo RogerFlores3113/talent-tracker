@@ -25,9 +25,10 @@
 //   data-tz-use               on a submit button (name use_zone): shown as "Use <this browser's zone>" (one click saves it)
 //   data-stage-pick           on a stage menu: a mouse pick moves at once (or asks for a reason first for an out stage);
 //                             with the keyboard it waits for Enter or blur. After a move, focus returns to that person.
-//   data-theme-pick           on a theme radio on Settings: preview the theme at once (Save keeps it)
-//   data-settings-form        on each Settings form: a change brings up the save bar (#save-bar) at the bottom right,
-//                             whose Save sends every changed form and whose Discard reloads the page as it was
+//   data-theme-pick           on a theme radio on Settings: preview the theme at once
+//   data-settings-form        on each Settings form: every change saves that form in the background (typing after a
+//                             pause), then #saved-note says Saved. at the bottom right. A refused value submits the
+//                             form for real, so the server's message shows.
 //   data-update-toast="1.2.3"   on the update toast (#update-toast): its close button (data-update-close) hides it for
 //                             this browser session only (sessionStorage ts-update-hidden holds the version closed)
 //   data-restart-toast        on the restart toast (#restart-toast): its close button (data-restart-close) hides it for
@@ -731,37 +732,62 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", startTour);
   else startTour();
 
-  // ---- Settings: one save bar for every settings form, and the section index that follows the scroll.
+  // ---- Settings: every control saves itself, and the section index follows the scroll.
   function startSettings() {
     const forms = Array.from(document.querySelectorAll("form[data-settings-form]"));
-    const bar = document.getElementById("save-bar");
-    if (forms.length && bar) {
+    const note = document.getElementById("saved-note");
+    if (forms.length && note) {
       const snap = f => new URLSearchParams(new FormData(f)).toString();
-      const start = new Map(forms.map(f => [f, snap(f)]));
-      const changed = () => forms.filter(f => snap(f) !== start.get(f));
-      const update = () => { bar.hidden = changed().length === 0; };
-      forms.forEach(f => { f.addEventListener("input", update); f.addEventListener("change", update); });
-      bar.querySelector("[data-save-discard]").addEventListener("click", () => window.location.reload());
-      bar.querySelector("[data-save-all]").addEventListener("click", async e => {
-        const todo = changed();
-        if (!todo.length) { bar.hidden = true; return; }
-        e.currentTarget.disabled = true;
-        // The main form goes last and is really submitted, so a number it refuses comes back highlighted and its
-        // message shows; the others are sent first in the background.
-        todo.sort((a, b) => (a.id === "settings-main") - (b.id === "settings-main"));
-        const last = todo.pop();
-        for (const f of todo) {
-          try {
-            const r = await fetch(f.action, {method: "POST", credentials: "same-origin", body: new URLSearchParams(new FormData(f))});
-            if (!r.ok) { f.submit(); return; }  // shows what went wrong on that form's own page
-          } catch (err) { f.submit(); return; }
-        }
-        last.submit();
+      const state = new Map(forms.map(f => [f, {sent: snap(f), timer: 0, busy: false, again: false}]));
+      let noteTimer = 0;
+      const saved = () => {
+        window.clearTimeout(noteTimer);
+        note.textContent = "Saved.";
+        note.getBoundingClientRect();  // so the fade-in runs when the note was just emptied
+        note.classList.add("on");
+        noteTimer = window.setTimeout(() => {
+          note.classList.remove("on");
+          noteTimer = window.setTimeout(() => { note.textContent = ""; }, 300);
+        }, 2000);
+      };
+      // A refused value comes back as an error page, or as a redirect to Settings that carries a warning flash
+      // (the time zone box), so a final page with that warning counts as a failure too.
+      const refused = async r => !r.ok || /<p class="flash warn"/.test(await r.text());
+      async function save(f, leaving, typing) {
+        const s = state.get(f);
+        window.clearTimeout(s.timer); s.timer = 0;
+        const now = snap(f);
+        if (now === s.sent) return;
+        if (s.busy) { s.again = true; return; }  // one request per form at a time, the last values win
+        s.busy = true; s.again = false; s.sent = now;
+        try {
+          const r = await fetch(f.action, {method: "POST", credentials: "same-origin", keepalive: true, body: new URLSearchParams(new FormData(f))});
+          if (leaving) return;
+          if (await refused(r)) {
+            // Mid-typing a value can be half done (a 0 on the way to 10): wait for the field's change to say so.
+            if (typing) { s.sent = ""; return; }
+            f.submit(); return;  // the server's own message and highlighted field show
+          }
+          saved();
+        } catch (err) {
+          if (!leaving && !typing) f.submit();
+          return;
+        } finally { s.busy = false; }
+        if (s.again) save(f);
+      }
+      forms.forEach(f => {
+        // Typing saves after a pause, so nothing is lost if the person never leaves the box.
+        f.addEventListener("input", e => {
+          if (!e.target.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"])')) return;
+          const s = state.get(f);
+          window.clearTimeout(s.timer);
+          s.timer = window.setTimeout(() => save(f, false, true), 800);
+        });
+        f.addEventListener("change", () => save(f));
       });
-      // Enter in a field saves like the bar's Save, so nothing typed elsewhere is lost.
-      forms.forEach(f => f.addEventListener("submit", ev => {
-        if (changed().length > 1) { ev.preventDefault(); bar.querySelector("[data-save-all]").click(); }
-      }));
+      const flush = () => forms.forEach(f => { if (state.get(f).timer) save(f, true); });
+      window.addEventListener("pagehide", flush);
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); });
     }
 
     const index = document.querySelector(".settings-index");
