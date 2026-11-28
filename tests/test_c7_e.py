@@ -215,7 +215,7 @@ def test_digest_and_client_tools_take_company_and_client(store):
 def test_job_table_view_uses_one_move_form(store):
     sre, be, ids = _world(store)
     page = local_client(store).get(f"/jobs/{sre['id']}?view=table").text
-    assert page.count("<form") < 8 and page.count("data-table-stage") == 3 and 'id="tbl-move"' in page
+    assert page.count("<form") < 9 and page.count("data-table-stage") == 3 and 'id="tbl-move"' in page
     r = local_client(store).post(f"/jobs/{sre['id']}/move", data={"candidate_id": ids["Cy"], "stage": "Submitted"},
                                  follow_redirects=False)
     assert store.candidate_pipelines(ids["Cy"])[0]["stage"] == "Submitted"

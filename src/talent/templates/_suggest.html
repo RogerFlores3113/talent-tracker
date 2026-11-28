@@ -1,0 +1,2 @@
+{% for s in items %}<li role="option" id="hsearch-opt-{{ loop.index0 }}" aria-selected="false"><a href="{{ s.href }}" tabindex="-1"><span class="sg-label">{{ s.label }}</span>{% if s.sub %} <span class="sg-sub">{{ s.sub }}</span>{% endif %}</a></li>
+{% endfor %}<li role="option" id="hsearch-opt-{{ items | length }}" class="sg-advanced" aria-selected="false"><a href="{{ advanced }}" tabindex="-1">Try advanced search</a></li>

@@ -136,14 +136,13 @@ def test_sample_data_badges_and_remove(store):
     assert (again["people"], again["jobs"], again["kept_people"]) == (0, 0, [])
 
 
-def test_welcome_stays_until_a_real_candidate_and_search_hidden_when_empty(store):
+def test_welcome_stays_until_a_real_candidate(store):
     c = client(store)
     empty = c.get("/").text
-    assert "Welcome to Talent Search" in empty and 'role="search"' not in empty
+    assert "Welcome to Talent Search" in empty
     load_sample_data(store)
     with_sample = c.get("/").text
     assert "Add your first real candidate" in with_sample and "Clear demo data" in with_sample  # the corner button
-    assert 'role="search"' in with_sample
     store.add_candidate(name="First Real")
     assert "Add your first real candidate" not in c.get("/").text
 

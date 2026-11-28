@@ -24,20 +24,6 @@
 {% if qp.get('sample') %}<p class="flash">Sample data loaded. Try searching for “rust” or open the Jobs tab. You can remove it any time.</p>{% endif %}
 {% if total_all or jobs or searching %}
 <h1 class="sr-only">Today</h1>
-<form class="searchbar" action="/" method="get" role="search"
-      hx-get="/" hx-target="#results" hx-push-url="true"
-      hx-trigger="input delay:150ms, search, submit">
-  <input type="search" name="q" value="{{ q }}" placeholder="Search skills, companies, titles, names, notes" autocomplete="off" aria-label="Search candidates">
-  <details class="filters-wrap" {{ 'open' if title or location or tag }}>
-    <summary>Filters</summary>
-    <div class="filters">
-      <input type="text" name="title" value="{{ title }}" placeholder="Title contains" aria-label="Title filter">
-      <input type="text" name="location" value="{{ location }}" placeholder="Location contains" aria-label="Location filter">
-      <input type="text" name="tag" value="{{ tag }}" placeholder="Has skill (exact)" aria-label="Skill filter">
-    </div>
-  </details>
-  {% set tips_more_link = true %}{% include "_search_tips.html" %}
-</form>
 {% endif %}
 <p class="sr-only" id="results-status" role="status"></p>
 <section id="results">{% if searching %}{% include "_results.html" %}{% else %}{% include "_overview.html" %}{% endif %}</section>

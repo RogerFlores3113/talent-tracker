@@ -13,6 +13,12 @@
   {% block skiplinks %}<a class="skip-link" href="#main">Skip to main content</a>{% endblock %}
   {% if not hide_chrome %}<header class="top">
     <a class="brand" href="/">Talent Search</a>
+    <form class="hsearch" action="/" method="get" role="search" data-suggest="/search/suggest"{% if path == '/' %}
+          hx-get="/" hx-target="#results" hx-push-url="true" hx-trigger="input delay:150ms, search, submit"{% endif %}>
+      <input type="search" name="q" value="{{ q if path in ('/', '/search') and q is defined else '' }}" placeholder="Search" autocomplete="off" aria-label="Search candidates"
+             role="combobox" aria-expanded="false" aria-controls="hsearch-list" aria-autocomplete="list">
+      <ul id="hsearch-list" class="suggest-list" role="listbox" aria-label="Suggestions" hidden></ul>
+    </form>
     <nav aria-label="Main">
       {% set nav_items = [('/', 'Today', path == '/'),
         ('/candidates', 'Candidates', path.startswith('/candidates') and path != '/candidates/new'),

@@ -16,6 +16,10 @@ All notable changes to Talent Search. Newest first.
 ### Settings
 - Settings save themselves. Change a box, a choice or a number and it is kept at once, with a short Saved. note at the bottom right. The save bar is gone.
 
+### Search
+- The search box moved to the top bar, between Talent Search and the tabs, on every page. As you type it suggests people, companies and skills, and the last choice is always Try advanced search.
+- Advanced search has its own page with the filters laid out, the search tips and the results. Today no longer carries the big search box and still shows results as you type.
+
 ## [0.2.5] - 2026-11-27
 
 ### Update notice and footer

@@ -353,6 +353,58 @@
     live.textContent = meta ? meta.textContent.replace(/\s+/g, " ").trim() : "";
   });
 
+  // Header search (data-suggest on its form): after 2 letters, a listbox of people, companies and skills from
+  // GET data-suggest, the last row always "Try advanced search". Arrow keys move, Enter opens the row, Escape closes.
+  (function () {
+    const form = document.querySelector("form.hsearch[data-suggest]");
+    if (!form) return;
+    const input = form.querySelector("input[type=search]");
+    const list = form.querySelector("[role=listbox]");
+    let timer = 0, asked = 0, current = -1;
+    const rows = () => Array.from(list.querySelectorAll("[role=option]"));
+    function mark(i) {
+      const r = rows();
+      current = r.length ? (i + r.length) % r.length : -1;
+      r.forEach((li, n) => { li.classList.toggle("on", n === current); li.setAttribute("aria-selected", n === current ? "true" : "false"); });
+      if (current >= 0) input.setAttribute("aria-activedescendant", r[current].id); else input.removeAttribute("aria-activedescendant");
+    }
+    function close() {
+      asked++;
+      list.hidden = true; list.textContent = "";
+      input.setAttribute("aria-expanded", "false");
+      mark(-1);
+    }
+    function ask() {
+      const q = input.value.trim();
+      if (q.length < 2) { close(); return; }
+      const mine = ++asked;
+      fetch(form.dataset.suggest + "?q=" + encodeURIComponent(q), {headers: {"Accept": "text/html"}})
+        .then(r => r.ok ? r.text() : "")
+        .then(html => {
+          if (mine !== asked || !html) return;
+          list.innerHTML = html; list.hidden = false;
+          input.setAttribute("aria-expanded", "true");
+          mark(-1);
+        }).catch(() => {});
+    }
+    input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(ask, 150); });
+    input.addEventListener("keydown", e => {
+      const open = !list.hidden;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (!open) { ask(); return; }
+        e.preventDefault(); mark(current + (e.key === "ArrowDown" ? 1 : -1));
+      } else if (e.key === "Enter" && open && current >= 0) {
+        e.preventDefault(); e.stopPropagation();
+        const a = rows()[current].querySelector("a");
+        if (a) window.location.assign(a.href);
+      } else if (e.key === "Escape" && open) {
+        e.preventDefault(); close();
+      }
+    }, true);
+    list.addEventListener("mousedown", e => e.preventDefault());  // keep focus in the box so a click isn't a blur first
+    document.addEventListener("click", e => { if (!form.contains(e.target)) close(); });
+  })();
+
   // After a save that reloads the page, put the keyboard on the notice (or on the result a page marks with
   // data-focus-here), so a screen reader reads it. Not while the tour owns focus, and not over an autofocus.
   function focusResult() {
