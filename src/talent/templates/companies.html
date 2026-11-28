@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Companies · Talent Search{% endblock %}
+{% block body %}
+<div class="sec-head"><h1>Companies</h1></div>
+{% if rows %}
+<div class="table-wrap"><table class="dense companies-table">
+  <thead><tr><th scope="col">Company</th><th scope="col">People there now</th><th scope="col">Worked there before</th><th scope="col">Open jobs</th></tr></thead>
+  <tbody>{% for r in rows %}
+  <tr>
+    <td><a href="{{ r.href }}">{{ r.company }}</a></td>
+    <td>{{ r.now }}</td>
+    <td>{{ r.before }}</td>
+    <td>{% if r.open_jobs %}{{ r.open_jobs }}{% else %}<span class="muted">none</span>{% endif %}</td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+{% else %}
+<p class="none">No companies yet. They appear as you save people and jobs.</p>
+{% endif %}
+{% endblock %}

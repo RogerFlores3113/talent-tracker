@@ -3277,6 +3277,10 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             notice = f"Logged the {label.lower()} to {cand['name']}."
         return back(request, f"/jobs/{job_id}#followups", notice=notice)
 
+    @app.get("/companies", response_class=HTMLResponse)
+    def companies_page(request: Request):
+        return page(request, "companies.html", rows=reports.companies(store))
+
     # ------------------------------------------------------------ clients
     @app.get("/clients", response_class=HTMLResponse)
     def clients_page(request: Request):

@@ -345,6 +345,47 @@ def _plural(n: int, word: str, many: str | None = None) -> str:
     return f"{n} {word if n == 1 else (many or word + 's')}"
 
 
+# ----------------------------------------------------------------- companies
+def companies(store: Store) -> list[dict[str, Any]]:
+    """Every company in saved people (now and in work history) and in jobs, one row each, matched by
+    actions.company_key. A row is {company, now, before, open_jobs, href}. "before" counts people whose history
+    names the company but who work somewhere else now. Most people there now first, then by name."""
+    spellings: dict[str, dict[str, int]] = {}
+    now: dict[str, set[int]] = {}
+    before: dict[str, set[int]] = {}
+    open_jobs: dict[str, int] = {}
+
+    def see(name: str | None) -> str:
+        key = actions.company_key(name)
+        if key:
+            by_spelling = spellings.setdefault(key, {})
+            by_spelling[name.strip()] = by_spelling.get(name.strip(), 0) + 1
+        return key
+
+    current: dict[int, str] = {}
+    for c in store._rows("SELECT id, current_company FROM candidates"):
+        key = see(c["current_company"])
+        if key:
+            current[c["id"]] = key
+            now.setdefault(key, set()).add(c["id"])
+    for h in store._rows("SELECT candidate_id, company FROM work_history"):
+        key = see(h["company"])
+        if key and current.get(h["candidate_id"]) != key:
+            before.setdefault(key, set()).add(h["candidate_id"])
+    for j in store._rows("SELECT company, status FROM jobs"):
+        key = see(j["company"])
+        if key and j["status"] == "open":
+            open_jobs[key] = open_jobs.get(key, 0) + 1
+
+    rows = []
+    for key, by_spelling in spellings.items():
+        name = sorted(by_spelling, key=lambda n: (-by_spelling[n], n))[0]
+        rows.append({"company": name, "now": len(now.get(key, ())), "before": len(before.get(key, ())),
+                     "open_jobs": open_jobs.get(key, 0), "href": "/candidates?company=" + quote(name)})
+    rows.sort(key=lambda r: (-r["now"], r["company"].lower()))
+    return rows
+
+
 # ------------------------------------------------------------------- clients
 def _all_jobs(store: Store) -> dict[str, list[dict[str, Any]]]:
     """Every job with a company, by client key, newest first."""
