@@ -13,24 +13,6 @@
 <div class="empty"><h2>No jobs{{ ' here' if status }}</h2><p>A job holds a pipeline of candidates, with stages you can rename.</p>
 <p class="actions"><a class="btn primary" href="/jobs/new">Create a job</a></p></div>
 {% endif %}
-{% if rollup or held %}
-<section class="panel rollup">
-  <div class="sec-head"><h2>{{ ('Where each team stands' if inhouse() else 'Where each client stands') if rollup | length > 1 else 'Status update' }}</h2>
-    <span class="copy-status"><button type="button" class="btn small" data-copy-text="{{ digest_text }}" data-copy-note="next" data-copy-msg="Copied. Paste it into an email or chat.">Copy status for all open jobs</button><span class="fine" role="status"></span></span></div>
-  <p class="fine">Paste this into an email to your {{ 'hiring managers' if inhouse() else 'clients' }}. Each job has its own Status update, where you choose which stages to leave out, like people you haven't {{ 'put forward' if inhouse() else 'presented' }} yet.</p>
-  {% if rollup | length > 1 %}
-  <table class="dense">
-    <thead><tr><th>{{ 'Hiring manager' if by_manager else 'Company' }}</th><th>Open jobs</th><th>In process</th><th>Openings filled</th><th></th></tr></thead>
-    <tbody>{% for r in rollup %}
-    <tr><td>{{ r.label or ('Jobs without a hiring manager' if by_manager else 'Jobs without a client') }}</td><td>{{ r.jobs | length }}</td><td>{{ r.active }}</td><td>{% if r.unset %}{{ r.hired_all }} hired, openings not set yet{% elif r.hired is defined and r.hired > r.openings %}{{ r.hired }} for {{ r.openings }} <span class="badge overdue">over by {{ r.hired - r.openings }}</span>{% else %}{{ [r.filled, r.openings] | min }} of {{ r.openings }}{% endif %}</td>
-      <td>{% for c in companies if c.label == r.label %}<span class="copy-status"><button type="button" class="btn small" data-copy-text="{{ c.text }}" data-copy-note="next" data-copy-msg="Copied.">Copy status for {{ r.label }}</button><span class="fine" role="status"></span></span>{% endfor %}</td></tr>
-    {% endfor %}</tbody>
-  </table>
-  <p class="fine">Counts and names leave out each job's internal stages (like Sourced), as the copied text does.</p>
-  {% endif %}
-  {% if hidden_notes %}<p class="fine">Only you see this, it isn't in the copied text. {{ hidden_notes | join('. ') }}.</p>{% endif %}
-</section>
-{% endif %}
 <ul class="cards">
 {% for j in jobs %}
   <li><a class="card" href="/jobs/{{ j.id }}">
@@ -41,9 +23,4 @@
   </a></li>
 {% endfor %}
 </ul>
-<form method="post" action="/jobs/wording" class="inline wording">
-  <label class="inline-label"><input type="checkbox" name="inhouse" value="1" {{ 'checked' if inhouse() }}> I hire for my own company</label>
-  <button class="btn small" type="submit">Save</button>
-  <span class="fine">Says "Hiring team passed" and "Where each team stands" instead of client wording. Also in <a href="/settings#hiring-for">Settings</a>.</span>
-</form>
 {% endblock %}

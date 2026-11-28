@@ -249,7 +249,7 @@ def test_list_jobs_and_jobs_page_show_overage(store):
     store.add_to_pipeline(cid, other["id"], "Screening")
     out = text(call(build_server(store), "list_jobs"))
     assert "10 hired for 2 openings (over by 8)" in out and "of 2 hired" not in out
-    assert "over by 8" in local_client(store).get("/jobs").text
+    assert "over by 8" in local_client(store).get("/companies").text
 
 
 def test_update_job_reply_is_slim_and_hints_only_on_close(store):

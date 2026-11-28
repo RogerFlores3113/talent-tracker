@@ -181,8 +181,11 @@ def test_status_digest_on_jobs_page_and_in_mcp(store):
     assert "SRE, Ramp" in only.content[0].text and "Backend" not in only.content[0].text
     assert structured(only)["companies"][0]["company"] == "Ramp"
     assert "No open jobs for Zed." in text(call(build_server(store), "status_digest", company="Zed"))
-    page = local_client(store).get("/jobs").text
-    assert "Copy status for all open jobs" in page and "Copy status for Acme" in page
+    c = local_client(store)
+    page = c.get("/companies").text
+    assert "Where each client stands" in page and "Copy status for all open jobs" in page and "Copy status for Acme" in page
+    jobs = c.get("/jobs").text
+    assert "Where each client stands" not in jobs and "Copy status" not in jobs and 'action="/jobs/wording"' not in jobs
 
 
 # ------------------------------------------------------- 3. job headcount

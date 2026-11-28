@@ -296,6 +296,7 @@ select { padding: var(--space-2) var(--space-2); }
 .plain { padding-left: var(--space-4); }
 .connect-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); margin-bottom: var(--space-4); }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-5); margin-bottom: var(--space-4); box-shadow: var(--shadow); position: relative; }
+.table-wrap + .panel.rollup { margin-top: var(--space-5); }
 .panel:focus-within::before { content: ""; position: absolute; top: -1px; left: var(--radius); right: var(--radius); height: 3px; border-radius: 0 0 var(--space-1) var(--space-1); background: var(--rule); }
 .panel > :last-child { margin-bottom: 0; }
 .panel summary { cursor: pointer; font-weight: 600; padding: var(--space-1) var(--space-2); margin: calc(var(--space-1) * -1) calc(var(--space-2) * -1); border-radius: var(--radius-sm); border: 1px solid transparent; transition: background var(--ease), box-shadow var(--ease), border-color var(--ease); }

@@ -10,6 +10,9 @@ All notable changes to Talent Search. Newest first.
 - A thin line ends the search area, and the table starts right after. The explanation lines above the table are gone, and "0 people ticked" takes one short line.
 - "Colored first" is removed. Old links that include it still open.
 
+### Jobs
+- The Jobs page is only the job lists now. "Where each client stands", with its Copy status buttons, moved to the Companies page, and the "I hire for my own company" switch is in Settings.
+
 ### Update check
 - Talent Search asks GitHub for its newest version each time it starts and every six hours, instead of once a day, so the notice names the version that is really out.
 
@@ -183,6 +186,7 @@ All notable changes to Talent Search. Newest first.
 - The client status text on a job leaves out Rejected, Withdrawn and other ended stages by default, like Sourced and Contacted, and a "Names that will be sent" line lists exactly who is in it.
 - Export CSV uses plain dates (2026-11-10) and leaves out private notes and the timeline unless you tick "Include notes". Dates in the table spreadsheet are real date cells. Exports say "Your spreadsheet is downloading" and keep focus on the button.
 - Candidates: a live "3 people ticked" count, the bulk actions stay folded until someone is ticked, and Compare, Export or Share with nobody ticked says so beside the buttons without reloading the page. The job Board lays stages out side by side again, the "I hire for my own company" switch has its own space on Jobs, and /today goes to the front page.
+
 ### Volume work
 - The job table has a tick box on every row and one in the header. Tick people and press "Move N ticked to [stage]" to move them all at once, with a status line that says how many moved and one Undo (also on Changes). The table also has a Skills column with the same clickable highlight chips as Candidates, and picks sort each stage the same way.
 - Candidates: choose Show 100, 250 or All. The choice stays in the address, so Use all and exports follow it. All stops at the same 5,000 limit as exports, and says so.
@@ -318,6 +322,7 @@ All notable changes to Talent Search. Newest first.
 - Today groups its list under headings with counts. Every person, job and interview is a real button, and Done, Snooze and the next step ask Claude.
 - Shortlist: when someone matches a person you already saved, the card shows who they are, where they work, their jobs and stages, and opens their card. "Show as a table" lets you tick several people and keep or pass them. Every LinkedIn button names the person.
 - Saved batch: each person shows their title, company, links and a "No contact info" badge, and when a name needs your answer the view and the text list the actual people it could be, with "Same person" and "Someone new" buttons that ask Claude.
+
 ### Other links
 - Other links on a person: a list of GitHub, portfolio, Scholar, X and other web links you can add on the candidate form, see on their page, import and export in CSV (Other links column), and that your AI app can add (never remove) with save_candidate, update_candidate, save_candidates and propose_candidates. Merging two people combines their links.
 

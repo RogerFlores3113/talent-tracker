@@ -57,7 +57,7 @@ def test_internal_stages_are_left_out_and_not_counted(store):
     c = local_client(store)
     page = c.get(f"/jobs/{job['id']}").text
     assert 'value="Sourced" checked' in page and "Left out until you choose: Sourced, Contacted" in page
-    assert "Priya Raman" not in c.get("/jobs").text
+    assert "Priya Raman" not in c.get("/companies").text
     # Leave out still decides: saving nothing shows every stage, and that is remembered.
     c.post(f"/jobs/{job['id']}/omit", data={})
     assert actions.saved_omit(store, job["id"]) == [] and "Priya Raman" in actions.job_status_text(store, job["id"])
@@ -201,16 +201,16 @@ def test_inhouse_wording_and_single_company(store):
     store.add_job("SRE", company="Ramp")
     _people(store, a["id"], "Screening", "Ana")
     c = local_client(store)
-    assert "Where each client stands" in c.get("/jobs").text
+    assert "Where each client stands" in c.get("/companies").text
     r = c.post("/jobs/wording", data={"inhouse": "1"}, follow_redirects=False)
     assert "in-house" in _msg(r) and actions.inhouse(store)
-    page = c.get("/jobs").text
+    page = c.get("/companies").text
     assert "Where each team stands" in page and "client stands" not in page
     assert ">Hiring team passed<" in c.get(f"/jobs/{a['id']}").text
     c.post("/jobs/wording", data={})
     assert not actions.inhouse(store) and ">Client passed<" in c.get(f"/jobs/{a['id']}").text
     store.update_job([j for j in store.list_jobs() if j["title"] == "SRE"][0]["id"], status="closed")
-    page = c.get("/jobs").text
+    page = c.get("/companies").text
     assert "<h2>Status update</h2>" in page and "Copy status for all open jobs" in page and "<th>Company</th>" not in page
 
 

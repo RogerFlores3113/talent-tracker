@@ -179,7 +179,7 @@ def test_in_the_pipeline_wording_and_jobs_without_a_client(store):
     assert "in the pipeline" in jobs and "in play" not in jobs
     assert "No company:" not in jobs
     c = local_client(store)
-    page = c.get("/jobs").text
+    page = c.get("/companies").text
     assert "Jobs without a client" in page and "No company" not in page
     digest = actions.status_digest(store)
     assert "Jobs without a client: 1 open job, 1 in process" in digest and "No company:" not in digest
