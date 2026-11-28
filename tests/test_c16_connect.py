@@ -181,23 +181,32 @@ def test_page_order_connect_then_skills_then_try_asking_then_other_apps(store):
     order = [page.index(x) for x in ('id="step-connect"', 'id="claude-panel"', 'id="skills-panel"',
                                      'id="try-asking"', 'id="other-apps"', 'id="by-hand"')]
     assert order == sorted(order)
-    assert "Other apps (Claude Code, Codex, ChatGPT desktop, LM Studio, Cursor...)" in page
+    assert "Other apps (Claude Code, LM Studio, Cursor...)" in page
     for hook in ("claude-panel", "codex-panel", "claude-code-panel", "lmstudio-panel", "skills-panel",
                  "install-skills-btn", "where-cards-show", "skill-list", "by-hand"):
         assert f'id="{hook}"' in page, hook
     assert page.count('id="claude-panel"') == 1 and page.count('id="codex-panel"') == 1
 
 
-def test_the_app_that_fits_this_computer_leads(store, tmp_path, monkeypatch):
-    root = tmp_path / "apps"
+def test_claude_and_codex_sit_side_by_side_above_skills_whatever_is_installed(store, tmp_path):
     import shutil
-    shutil.rmtree(root / "claude")
+    root = tmp_path / "apps"
+    for installed in (True, False):
+        page = local_client(store).get("/connect").text
+        grid = page.split('id="chooser"', 1)[1].split('id="skills-panel"', 1)[0]
+        assert page.count('<div class="connect-grid" id="chooser">') == 1
+        assert grid.index('id="claude-panel"') < grid.index('id="codex-panel"')
+        assert "<h2>Codex and ChatGPT</h2>" in grid
+        assert 'id="claude-code-panel"' not in grid and 'id="lmstudio-panel"' not in grid
+        if installed:
+            for app in ("claude", "codex", "lmstudio"):
+                shutil.rmtree(root / app)
+    assert "Get Claude Desktop" in page and "Get Codex" in page
+
+
+def test_opening_connect_never_posts_or_connects(store, env):
     page = local_client(store).get("/connect").text
-    assert page.index('id="codex-panel"') < page.index('id="skills-panel"') < page.index('id="claude-panel"')
-    shutil.rmtree(root / "codex")
-    shutil.rmtree(root / "lmstudio")
-    page = local_client(store).get("/connect").text  # nothing installed: Claude Desktop with its Get link
-    assert page.index('id="claude-panel"') < page.index('id="skills-panel"') and "Get Claude Desktop" in page
+    assert "autofocus" not in page and 'hx-trigger="load' not in page and "revealed" not in page
 
 
 def test_no_dashes_in_connect_text(store):

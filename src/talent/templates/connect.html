@@ -38,13 +38,13 @@
 {% endmacro %}
 {% macro codex_panel() %}
   <section class="panel" id="codex-panel">
-    <h2>Codex</h2>
+    <h2>Codex and ChatGPT</h2>
     {% if not codex_installed %}
       <p class="flash warn" id="codex-missing">Codex isn't installed on this computer.</p>
       <p><a class="btn primary" href="https://developers.openai.com/codex" target="_blank" rel="noopener noreferrer">Get Codex<span class="sr-only"> (opens in a new tab)</span></a></p>
       <p class="fine">Already installed? Open it once, then come back and reload this page.</p>
     {% else %}
-      <p>{% if codex_on %}<span class="ok">Connected.</span> Press Reconnect to repair it.{% else %}Works for the Codex app and the codex command.{% endif %}</p>
+      <p>{% if codex_on %}<span class="ok">Connected.</span> Press Reconnect to repair it.{% else %}Works for the Codex app, the codex command and the ChatGPT desktop app.{% endif %}</p>
       <button class="btn primary" hx-post="/connect/codex" hx-target="#codex-result" hx-indicator="#codex-busy">{{ 'Reconnect' if codex_on else 'Connect' }} Codex</button>
       {% if codex_on %}<button class="btn" hx-post="/connect/codex/test" hx-target="#codex-result" hx-indicator="#codex-busy">Test connection</button>{% endif %}
     {% endif %}
@@ -73,8 +73,9 @@
 {% include "_site_note.html" %}
 
 <h2 class="step" id="step-connect">Connect your AI app</h2>
-<div id="chooser">
-{% if fit_app == 'codex' %}{{ codex_panel() }}{% elif fit_app == 'lmstudio' %}{{ lmstudio_panel() }}{% else %}{{ claude_panel() }}{% endif %}
+<div class="connect-grid" id="chooser">
+{{ claude_panel() }}
+{{ codex_panel() }}
 </div>
 
 <section class="panel" id="skills-panel">
@@ -132,9 +133,8 @@
 
 
 <details class="panel" id="other-apps"{% if tour_payload(request) %} open{% endif %}>
-  <summary><strong>Other apps (Claude Code, Codex, ChatGPT desktop, LM Studio, Cursor...)</strong></summary>
-  <div class="connect-grid connect-three" id="app-chooser">
-  {% if fit_app != 'claude' %}{{ claude_panel() }}{% endif %}
+  <summary><strong>Other apps (Claude Code, LM Studio, Cursor...)</strong></summary>
+  <div class="connect-grid" id="app-chooser">
   <section class="panel" id="claude-code-panel">
     <h2>Claude Code</h2>
     <p>Claude Code is Claude for a terminal or code editor.</p>
@@ -150,10 +150,8 @@
     <p class="fine">Not sure if you have it? If you don't know what Claude Code is, pick Claude Desktop.</p>
   </section>
 
-
-  {% if fit_app != 'codex' %}{{ codex_panel() }}{% endif %}
+  {{ lmstudio_panel() }}
   </div>
-  {% if fit_app != 'lmstudio' %}{{ lmstudio_panel() }}{% endif %}
   <section class="panel" id="other-ai-apps">
   <h3>Other AI apps</h3>
   <p class="fine">Using a different app (Cursor, Windsurf, Jan)? See “Details for technical users” at the bottom of this page.</p>
