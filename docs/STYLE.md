@@ -8,7 +8,7 @@ Roger made these choices while building the app. Follow them in new work so they
 - No gradients, glows, emoji or decorative icons on new elements. The header gradient is the theme's and stays the one exception.
 - AI-action buttons ("Do X with AI") use `.btn.ai`, an accent outline with accent text, and only AI actions get it, so a person can tell at a glance which buttons hand work to their AI app.
 - Use the CSS tokens in `static/style.css` (`--surface`, `--line`, `--muted`, `--accent`, the `--space-*` scale) so every theme follows. Never hard-code a color.
-- A floating element (save bar, update toast) is a plain panel: `--surface` background, `--line` border, `--shadow-up`. It sits in the bottom right, `var(--space-5)` from the edges, and spans the width on screens 640px wide or less.
+- A floating element (Saved note, update toast) is a plain panel: `--surface` background, `--line` border, `--shadow-up`. It sits in the bottom right, `var(--space-5)` from the edges, and spans the width on screens 640px wide or less.
 
 ## Words on screen
 
@@ -20,7 +20,7 @@ Roger made these choices while building the app. Follow them in new work so they
 ## Patterns
 
 - **Notifications are toasts.** Something the person can act on later (a new version) shows as a toast in the bottom right with a close X and its actions as buttons, never as a line of page text. X hides it for the browser session. A "Not now" action hides it until something new comes.
-- **Settings save once.** Settings forms have no Save button of their own. Any change brings up the save bar in the bottom right with Save and Discard. It hides again when the forms are back as they were, and its Save sends every changed form.
+- **Settings save themselves.** Every change saves at once, with a short Saved. note in the bottom right. No Save buttons, no save bar.
 - **Long pages get a section index.** Settings lists its sections on the left, like tabs in Google Docs. The section in view is bright with an accent bar, the rest are faded, hover brightens one, and a click jumps there. On narrow screens the list wraps above the page.
 - **Demo data is for exploring.** The tour can load made-up people. They stay after the tour, and a **Clear demo data** button in the top right removes all of them after a backup. The person's own records are never touched.
 - **One connect step.** Connecting an AI app is one click per app, picked from a menu in the tour. Anything the AI app needs (skills, playbooks, prompts) comes with the connection. Never send the person to upload or copy files by hand.
