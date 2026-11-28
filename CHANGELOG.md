@@ -4,6 +4,9 @@ All notable changes to Talent Search. Newest first.
 
 ## [Unreleased]
 
+### Update check
+- Talent Search asks GitHub for its newest version each time it starts and every six hours, instead of once a day, so the notice names the version that is really out.
+
 ## [0.2.5] - 2026-11-27
 
 ### Update notice and footer

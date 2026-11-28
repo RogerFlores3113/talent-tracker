@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import subprocess
 import tempfile
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -68,12 +70,25 @@ def test_check_now_reports_what_github_said(store, monkeypatch):
     assert 'id="update-toast"' in c.get("/").text  # asked on purpose, so Not now no longer hides it
 
 
-def test_a_check_is_due_once_a_day(store):
+def test_a_check_is_due_every_six_hours(store):
     assert updates.due(store)
     updates.check(store, fetch=lambda: None)
     assert not updates.due(store)
-    later = datetime.now(timezone.utc) + timedelta(hours=25)
-    assert updates.due(store, now=later)
+    assert not updates.due(store, now=datetime.now(timezone.utc) + timedelta(hours=5))
+    assert updates.due(store, now=datetime.now(timezone.utc) + timedelta(hours=6))
+
+
+def test_the_app_asks_at_start_even_right_after_an_earlier_answer(store, monkeypatch):
+    updates.check(store, fetch=lambda: "0.0.1")  # an answer from minutes ago, before a release came out
+    asked = threading.Event()
+    monkeypatch.setattr(updates, "fetch_latest", lambda timeout=5.0: (asked.set(), "9.9.9")[1])
+    updates.run_checks(store, every=60)
+    assert asked.wait(5)
+    for _ in range(50):
+        if store.setting("update_latest") == "9.9.9":
+            break
+        time.sleep(0.05)
+    assert store.setting("update_latest") == "9.9.9"
 
 
 def test_only_the_installed_app_in_its_usual_place_updates_itself(tmp_path, monkeypatch):

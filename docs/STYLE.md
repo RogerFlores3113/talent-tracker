@@ -27,7 +27,7 @@ Roger made these choices while building the app. Follow them in new work so they
 ## Setup and updates
 
 - A person who isn't technical installs by pointing Claude or Codex at the repo, or by running the one-line install command. Each release carries downloadable app files for Mac, Windows and Linux plus `SHA256SUMS.txt`, built by CI from the tag.
-- The app checks GitHub once a day for a new version, on by default, with a switch in Settings to turn it off. Privacy text says exactly what the check sends.
+- The app checks GitHub for a new version when it starts and every six hours, so the notice never names an old one, on by default, with a switch in Settings to turn it off. Privacy text says exactly what the check sends.
 - **Update** reruns the official installer. It must work hands-off on every platform. Test it from inside the installed app, not only from a terminal.
 
 ## Working on this repo
