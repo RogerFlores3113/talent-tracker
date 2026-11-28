@@ -437,6 +437,9 @@ table.dense:focus-visible { outline: 2px solid var(--accent); outline-offset: 2p
 .t-interview.cancelled .when { text-decoration: line-through; color: var(--muted); }
 .timeline li.struck > div:not(.fine) { text-decoration: line-through; color: var(--muted); }
 .iv-edit { margin-top: var(--space-1); } .iv-edit form { margin: var(--space-1) var(--space-2) var(--space-1) 0; }
+.overview > section + section { border-top: 1px solid var(--line); margin-top: var(--space-5); padding-top: var(--space-5); }
+.overview .sec-head { margin-top: 0; }
+.overview .sec-head h2 { font-size: var(--fs-xl); line-height: 1.25; }
 .today .later { margin-top: var(--space-4); } .add-todo input[type=text] { min-width: 16em; }
 .add-todo { display: flex; flex-wrap: wrap; margin-top: var(--space-3); } .add-todo input[type=text] { flex: 1 1 16em; } .add-todo select { max-width: 22em; min-width: 0; } .add-todo .btn { white-space: nowrap; }
 .job-facts { margin: 2px 0 0; } .omit-stages { flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-bottom: var(--space-2); }
