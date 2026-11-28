@@ -309,7 +309,7 @@ def test_table_filters_chips_and_more_filters_disclosure(store, people):
     html = c.get("/candidates?skills=python,go&skill_mode=all&remote=1&exp_min=5&has_email=1").text
     assert 'class="more-filters" open' in html
     assert "All of: python, go" in html and "5+ years" in html and "Has email" in html and "Remote" in html
-    assert "left out when you set a minimum" in html
+    assert "left out when you set a minimum" not in html and "Remote means" not in html
     # removing one chip leaves the others
     import re
     href = re.search(r'href="([^"]*)"[^>]*>All of: python, go', html).group(1).replace("&amp;", "&")
@@ -422,7 +422,7 @@ def test_saved_search_routes(store, people):
     assert "+1 new" in c.get("/candidates").text
     opened = c.get(f"/saved-searches/{row['id']}", follow_redirects=False)
     assert opened.status_code == 303 and opened.headers["location"].startswith("/candidates?")
-    assert "new" not in c.get("/candidates").text.split("Saved searches:")[1].split("</a>")[0].replace("saved-link", "")
+    assert "new" not in c.get("/candidates").text.split('id="saved-searches"')[1].split("</a>")[0].replace("saved-link", "")
     landed = c.get(opened.headers["location"]).text
     assert "Fresh Python" in landed and "Ben Cole" not in landed
     assert new["id"]

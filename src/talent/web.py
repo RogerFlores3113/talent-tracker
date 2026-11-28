@@ -102,7 +102,7 @@ QSORTS = {
     "job": (lambda c: (c.get("main_job") or "\U0010ffff").casefold(), False),
     "stage": (lambda c: (c.get("main_stage") or "\U0010ffff").casefold(), False),
 }
-COLORED_FIRST_POOL = 500  # a search with Colored first sorts this many best matches by colour
+RANK_POOL = 500  # a search with highlights or a column sort ranks this many best matches
 
 
 def color_info(color: str | None, who: str = "") -> dict[str, Any]:
@@ -838,7 +838,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
     def _table_build(request: Request, q: str = "", tag: str = "", location: str = "", source: str = "",
               sort: str = "color", dir: str = "", page_no: int = 1, more: int = 0, job: str = "",
               client: str = "", stage: str = "", pipe: str = "", days: str = "", color: str = "",
-              color_pick: str = "", cf: str = "",
+              color_pick: str = "",
               title: str = "", company: str = "", skills: str = "", skill_mode: str = "", remote: str = "",
               exp_min: str = "", exp_max: str = "", contacted: str = "", contacted_days: str = "",
               added_days: str = "", has_email: str = "", has_linkedin: str = "", new_after: str = "",
@@ -848,7 +848,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         size = size if size in PAGE_SIZES else ""
         if size and not rows_only:  # "Show 100 / 250 / All": the page size is kept in the address
             per = BULK_MAX if size == "all" else int(size)
-        pool = COLORED_FIRST_POOL if per <= 100 else max(COLORED_FIRST_POOL, per)  # the export ranks everyone it keeps
+        pool = RANK_POOL if per <= 100 else max(RANK_POOL, per)  # the export ranks everyone it keeps
         hl_map = dict(hl_pairs_of(hl))  # pick -> color, in click order (sorts and colors, never filters); a pick is a skill or title:...
         hl_list = list(hl_map)
         # /candidates?ids=1,2,3 (from the in-chat table): exactly these people, ticked.
@@ -858,7 +858,6 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         color = (color_pick if color_pick != color else "") if color_pick else color
         color = color.strip().lower()
         color = color if color in (*COLORS, "none") else ""
-        colored_first = cf == "1"
         if sort not in TABLE_SORTS:
             sort = "color"
         dir = dir if dir in ("asc", "desc") else ("asc" if sort == "color" else "desc")
@@ -887,15 +886,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             result = None
         elif q.strip():
             member["color"] = color or None
-            if colored_first:  # best matches, grouped by colour (red first), best match first inside each colour
-                result = search.search(q, tag=tag or None, location=location or None, source=source or None,
-                                       limit=pool, offset=0, **member)
-                ranked = sorted(result.hits, key=lambda h: (COLORS.index(h.candidate["color"])
-                                                            if h.candidate.get("color") in COLORS else len(COLORS)))
-                ranked = hl_rank_hits(ranked, hl_list)
-                start = (page_no - 1) * per
-                rows = [h.candidate for h in ranked[start:start + per]]
-            elif qsort in QSORTS:  # the person picked a column to sort the search by; best match is the default
+            if qsort in QSORTS:  # the person picked a column to sort the search by; best match is the default
                 result = search.search(q, tag=tag or None, location=location or None, source=source or None,
                                        limit=pool, offset=0, **member)
                 _attach_jobs([h.candidate for h in result.hits])
@@ -953,13 +944,12 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                           "can't both be true, so nobody matches. Swap the two numbers.")
         keep = {k: v for k, v in dict(new_after="" if new_after_id is None else new_after_id, tag=tag, location=location, source=source, job="" if job_id is None else job_id,
                                       client=client, stage=stage, pipe=pipe, color=color,
-                                      cf="1" if colored_first and q.strip() else "",
                                       days="" if not pipe or day_n is None else day_n,
                                       ids=",".join(map(str, id_list)), hl=searchquery.join_hl(hl_map.items()),
                                       size="" if size in ("", "100") else size, **more_params).items() if v != ""}
         ctx = dict(rows=rows, total=total, q=q, hl=hl_map, hl_bar=hl_bar(hl_map, keep, q, sort, dir, qsort, qdir, hl_counts), hl_hints=hl_hints(hl_map, keep, q, sort, dir, qsort, qdir), hl_titles=store.title_choices(60), hl_skills=store.skill_names_sorted(300), ticked=set(id_list), from_chat=len(id_list), tag=tag, location=location, source=source, sort=sort, dir=dir,
                    job=job_id or "", client=client, stage=stage, keep=keep, mf=more_params,
-                   more_open=any(k in more_params for k in searchquery.MORE_KEYS),
+                   more_open=bool(tag or source or client or stage) or any(k in more_params for k in searchquery.MORE_KEYS),
                    active_chips=filter_chips(q, keep, sort, dir, job_id, more_params),
                    saved=store.list_saved_searches(counts=True), save_params=searchquery.clean_params({**keep, "q": q}),
                    min_years_note="exp_min" in more_params, how_read=how_read, range_note=range_note,
@@ -967,8 +957,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                    suggestion=suggestion, corrected=bool(suggestion and result.corrected), color=color,
                    new_after=new_after_id, closest=bool(q.strip() and result.closest),
                    saved_notes=list(result.notes) if q.strip() else [],
-                   colored_first=colored_first and bool(q.strip()),
-                   qsort=qsort if q.strip() and qsort in QSORTS and not colored_first else "",
+                   qsort=qsort if q.strip() and qsort in QSORTS else "",
                    qdir=qdir if qdir in ("asc", "desc") else "",
                    color_counts=color_counts_here(q, tag, location, source, member, total, color),
                    private_hint=private_tags.search_hint(store, q, total) if not tag and LOCAL_VIEW.get() else "")
@@ -1008,7 +997,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
     def table(request: Request, q: str = "", tag: str = "", location: str = "", source: str = "",
               sort: str = "color", dir: str = "", page_no: int = 1, more: int = 0, job: str = "",
               client: str = "", stage: str = "", pipe: str = "", days: str = "", color: str = "",
-              color_pick: str = "", cf: str = "",
+              color_pick: str = "",
               title: str = "", company: str = "", skills: str = "", skill_mode: str = "", remote: str = "",
               exp_min: str = "", exp_max: str = "", contacted: str = "", contacted_days: str = "",
               added_days: str = "", has_email: str = "", has_linkedin: str = "", new_after: str = "",
@@ -1264,7 +1253,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
     # ------------------------------------------------------- duplicates
     # ------------------------------------------------------------- spreadsheets (.xlsx)
     TABLE_QUERY = ("q", "tag", "location", "source", "sort", "dir", "job", "client", "stage", "pipe", "days", "color",
-                   "color_pick", "cf", "title", "company", "skills", "skill_mode", "remote", "exp_min", "exp_max",
+                   "color_pick", "title", "company", "skills", "skill_mode", "remote", "exp_min", "exp_max",
                    "contacted", "contacted_days", "added_days", "has_email", "has_linkedin", "new_after", "ids",
                    "qsort", "qdir", "hl", "size")
 

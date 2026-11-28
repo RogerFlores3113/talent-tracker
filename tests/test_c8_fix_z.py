@@ -331,9 +331,10 @@ def test_tour_script_makes_the_page_inert_confirms_esc_and_uses_a_neutral_note()
     assert re.search(r"\.tour-note \{[^}]*color: var\(--muted\)", css)
 
 
-def test_colored_first_box_is_always_on_candidates(store):
+def test_colored_first_box_is_gone_from_candidates(store):
     store.add_candidate(name="Ana Ruiz")
-    assert 'name="cf"' in local_client(store).get("/candidates").text
+    html = local_client(store).get("/candidates").text
+    assert 'name="cf"' not in html and "Colored first" not in html
 
 
 # ------------------------------------------------------------------------------------------------ accessibility (p6)

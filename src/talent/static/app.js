@@ -985,14 +985,7 @@
     }
     function refresh() {
       const n = ticked();
-      if (count) {
-        const hint = count.querySelector("[data-when-empty]");
-        if (hint) hint.hidden = n !== 0;
-        // keep the hint element; only the number text changes
-        const first = count.firstChild;
-        if (first && first.nodeType === 3) first.textContent = n + (n === 1 ? " person" : " people") + " ticked ";
-        else count.textContent = n + (n === 1 ? " person" : " people") + " ticked";
-      }
+      if (count) count.textContent = n + (n === 1 ? " person" : " people") + " ticked";
       if (form) form.querySelectorAll("[data-needs-ticks]").forEach(x => { x.hidden = n === 0; });  // the bar stays one line until someone is ticked
       if (msg && n > 0 && !msg.hidden) msg.hidden = true;
     }
@@ -1120,6 +1113,30 @@
     if (e.target.closest && e.target.closest("#clusters-form")) count();
   });
   function start() { document.querySelectorAll(".dup-cluster input[type=radio]:checked").forEach(sync); count(); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();
+
+// Side drawers (Candidates "Search tips"): the button opens a panel at the right edge, focus moves into it,
+// Escape or the X closes it and focus goes back to the button.
+(function () {
+  function start() {
+    document.querySelectorAll("[data-drawer]").forEach(btn => {
+      const panel = document.getElementById(btn.dataset.drawer);
+      if (!panel) return;
+      const close = panel.querySelector("[data-drawer-close]");
+      // The shared tips partial is a closed <details>; inside the drawer its contents are always shown.
+      panel.querySelectorAll("details").forEach(d => { d.open = true; });
+      function setOpen(open) {
+        panel.hidden = !open;
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+        if (open) close.focus(); else btn.focus();
+      }
+      btn.addEventListener("click", () => setOpen(panel.hidden));
+      close.addEventListener("click", () => setOpen(false));
+      panel.addEventListener("keydown", e => { if (e.key === "Escape") setOpen(false); });
+    });
+  }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
 })();

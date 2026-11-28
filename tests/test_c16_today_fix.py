@@ -108,10 +108,9 @@ def test_footer_and_job_header_wording(store):
 def test_candidates_sort_line_is_one_clear_line(store):
     store.add_candidate(name="Ana Ruiz", tags=["python"])
     html = local_client(store).get("/candidates").text
-    assert "Newest first. Nobody has a label color yet." in html and "Sorted by color." not in html
+    assert "Newest first" not in html and "Sorted by" not in html
     html = local_client(store).get("/candidates", params={"q": "title:engineer -manager skil:go"}).text
-    visible = html[:html.index('<details class="how-details"')]
-    assert "How we read your search" in visible and "isn't a search prefix" in visible.replace("&#39;", "'")
+    assert "How we read your search" in html and "isn't a search prefix" in html.replace("&#39;", "'")
 
 
 def test_empty_candidates_page_hides_color_chrome(store):

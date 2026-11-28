@@ -4,6 +4,12 @@ All notable changes to Talent Search. Newest first.
 
 ## [Unreleased]
 
+### Candidates table
+- The search line is one row: search, location and job. Skill, Found via, client and stage moved into More filters.
+- Saved searches sit under More filters with a clear "Save this search" button. Search tips open in a panel on the right.
+- A thin line ends the search area, and the table starts right after. The explanation lines above the table are gone, and "0 people ticked" takes one short line.
+- "Colored first" is removed. Old links that include it still open.
+
 ### Update check
 - Talent Search asks GitHub for its newest version each time it starts and every six hours, instead of once a day, so the notice names the version that is really out.
 

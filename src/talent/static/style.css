@@ -342,6 +342,8 @@ select { padding: var(--space-2) var(--space-2); }
   main { padding: var(--space-5) var(--space-4) var(--space-6); }
   .panel { padding: var(--space-4); }
   .profile .head { flex-direction: column; }
+  .searchline input[type=search] { flex-basis: 100%; }
+  .searchline input[type=text], .searchline select { flex-basis: 140px; }
 }
 
 /* ---- option cards (recruiter choices) ---- */
@@ -388,6 +390,10 @@ select { padding: var(--space-2) var(--space-2); }
 /* ---- tables ---- */
 .tablebar { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; margin-bottom: var(--space-3); }
 .tablebar input[type=search] { flex: 1; min-width: 200px; }
+/* Candidates: the whole search is one line, the rest sits in More filters */
+.searchline { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; flex-basis: 100%; }
+.searchline input[type=search] { flex: 2 1 280px; }
+.searchline input[type=text], .searchline select { flex: 1 1 170px; min-width: 0; }
 .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 table.dense { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
 table.dense:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -618,7 +624,6 @@ td.colorcell, th.colorcell { width: 1%; white-space: nowrap; text-align: center;
 .cchip:hover { border-color: var(--lit-line); }
 .cchip.on { background: var(--lit); border: 2px solid var(--accent); padding: 1px calc(var(--space-3) - 1px) 1px 5px; font-weight: 600; }
 .cchip .n { color: var(--muted); }
-.checkline { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
 .skip-link { position: absolute; left: var(--space-3); top: -4rem; z-index: 1000; padding: var(--space-2) var(--space-4); background: var(--surface); color: var(--text);
              border: 2px solid var(--accent); border-radius: var(--radius-sm); text-decoration: none; font-weight: 600; }
 .skip-link:focus { top: var(--space-2); }
@@ -635,7 +640,20 @@ main:focus { outline: none; }
 .filter-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-3); }
 .chip.removable { cursor: pointer; }
 .chip.removable:hover { border-color: var(--bad); }
-.savedbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
+.searchmeta { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
+.savedbar { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.saved-label { font-size: var(--fs-sm); }
+.savedbar details[open] { flex-basis: 100%; }
+.save-search summary.btn { display: inline-block; list-style: none; }
+.save-search summary.btn::-webkit-details-marker { display: none; }
+.tips-btn { margin-left: auto; }
+.search-end { border: 0; border-top: 1px solid var(--line); margin: var(--space-3) 0; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 60; width: min(28rem, 100vw); overflow: auto; background: var(--surface);
+          border-left: 1px solid var(--line); box-shadow: var(--shadow-up); padding: var(--space-4) var(--space-5); }
+.drawer[hidden] { display: none; }
+.drawer-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-3); }
+.drawer .search-tips { margin-top: 0; }
+.drawer .search-tips > summary { display: none; }
 .saved-today { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
 .saved-item { display: inline-flex; align-items: center; gap: var(--space-1); }
 .saved-more { flex-basis: 100%; }
@@ -815,7 +833,7 @@ table.compare .person-h { margin: 0; font: inherit; flex: 1 1 auto; min-width: 0
 .hm-foot p { margin: 0; }
 .hm-about-tick { margin: 0; padding: 0; font-size: var(--fs-xs, 13px); }
 .bulk-msg { margin: 0; padding: var(--space-1, 4px) var(--space-2, 8px); font-weight: 600; border-left: 3px solid var(--bad); color: var(--bad); }
-.bulk-count { margin: 0 0 var(--space-2, 8px); font-weight: 600; }
+.bulk-count { margin: 0; font-weight: 600; }
 .export-status { margin: var(--space-1, 4px) 0 0; }
 form.wording { margin-top: var(--space-5, 24px); padding-top: var(--space-3, 12px); border-top: 1px solid var(--line, currentColor); }
 /* Duplicate groups: one card per group of profiles, with Keep this one and a Merge in box for each profile */
@@ -837,11 +855,9 @@ form.wording { margin-top: var(--space-5, 24px); padding-top: var(--space-3, 12p
 /* The job table's "Move N ticked" bar stays in view while people are ticked */
 #bulk-move { position: sticky; top: 0; z-index: 5; background: var(--surface); }
 
-/* Candidates: the explanations sit folded under one line, so the table comes first */
-.how-works p { margin: 0 0 var(--space-1); }
-.how-details summary { cursor: pointer; color: var(--accent); font-size: var(--fs-sm); }
-.how-details[open] { margin-bottom: var(--space-2); }
-.bulk-count [data-when-empty] { font-weight: 400; margin-left: var(--space-2); }
+/* Candidates: with nothing ticked the bulk bar is one short line */
+.bulkbar.panel { padding: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
+.bulkbar .bulk-count { margin: 0; }
 
 /* Ticking people shows the bulk actions in a bar fixed to the bottom of the window, so the table never jumps down. */
 .bulk-more { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; max-height: 55vh; overflow: auto;

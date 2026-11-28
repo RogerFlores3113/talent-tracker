@@ -48,10 +48,10 @@ def test_hl_with_search_keeps_everyone_and_ranks(store):
     names = _names(c.get("/candidates?q=Bea OR Gus OR Pia OR Nia OR Zoe&hl=python,go").text)
     assert len(names) == 5
     assert set(names[:2]) == {"Both Bea", "Zed Zoe"} and names[2:] == ["Py Pia", "Go Gus", "Neither Nia"]
-    # with a column sort and with Colored first too
+    # with a column sort
     names = _names(c.get("/candidates?q=Bea OR Gus OR Pia OR Nia OR Zoe&hl=go&qsort=name&qdir=asc").text)
     assert names[:3] == ["Both Bea", "Go Gus", "Zed Zoe"] and len(names) == 5
-    assert len(_names(c.get("/candidates?q=Bea OR Gus OR Pia OR Nia OR Zoe&hl=go&cf=1").text)) == 5
+    assert len(_names(c.get("/candidates?q=Bea OR Gus OR Pia OR Nia OR Zoe&hl=go&cf=1").text)) == 5  # the old cf=1 link is ignored
 
 
 def test_normal_sort_inside_groups(store):
@@ -80,7 +80,7 @@ def test_bar_colors_and_links(store):
     c = local_client(store)
     html = c.get("/candidates?hl=python,go,sql&tag=python&sort=name&dir=asc").text
     assert 'role="group" aria-label="Highlighted skills"' in html
-    assert "Nobody is hidden." in html
+    assert "Nobody is hidden" not in html
     bar = html[html.index('aria-label="Highlighted skills"'):]
     bar = bar[:bar.index("</div>")]
     assert re.findall(r'data-hl="(\w+)"[^>]*aria-label="Remove highlight: (\w+) \(\w+\)"', bar) == [
@@ -91,7 +91,6 @@ def test_bar_colors_and_links(store):
     clear = re.search(r'href="([^"]+)">Clear all \d+ highlights?</a>', bar).group(1)
     q = _qs(clear)
     assert "hl" not in q and q["tag"] == ["python"]
-    assert "People with more of these skills come first" in html
     assert 'aria-label="Highlighted skills"' not in c.get("/candidates").text
 
 

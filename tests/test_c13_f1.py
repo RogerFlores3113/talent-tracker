@@ -108,13 +108,12 @@ def test_label_wording_and_no_color_arrow_while_highlighting(store):
     _seed(store)
     c = local_client(store)
     on = c.get("/candidates?hl=python").text
-    assert "Highlighted skills first, then by label color." in on
-    assert "Sorted by color: red" not in on
+    assert "Highlighted skills first" not in on and "Sorted by color: red" not in on
     head = on[on.index('class="colorcell"'):]
     head = head[:head.index("</th>")]
     assert "Label color" in head and "▲" not in head and "▼" not in head and "aria-sort" not in head
     off = c.get("/candidates").text
-    assert "Sorted by color: red" in off and "Label color" in off
+    assert "Label color" in off
     assert '<span class="fine">Label:</span>' in off and 'aria-label="Label colors"' in off
 
 

@@ -136,7 +136,7 @@ def test_default_sort_is_rainbow_then_untagged_newest_first_inside_each(store):
     html = local_client(store).get("/candidates").text
     assert _names(html) == ["Red Two", "Rae Red", "Olive Orange", "Yan Yellow", "Gus Green", "Bo Blue", "Pat Purple",
                             "Zed Plain", "Una Plain"]
-    assert "Sorted by label color" in html
+    assert "Sorted by" not in html
     desc = _names(local_client(store).get("/candidates?sort=color&dir=desc").text)
     assert desc[:2] == ["Zed Plain", "Una Plain"] and desc[-1] in ("Rae Red", "Red Two")
 
@@ -147,7 +147,7 @@ def test_another_column_sorts_by_that_column_alone(store):
     assert _names(c.get("/candidates?sort=name&dir=asc").text) == ["Abe", "Bea", "Cara"]
     assert _names(c.get("/candidates?sort=name&dir=desc").text) == ["Cara", "Bea", "Abe"]
     page = c.get("/candidates?sort=name&dir=asc").text
-    assert "Sorted by name." in page and "sort=color" in page  # a way back to the color grouping
+    assert "Sorted by" not in page and "sort=color" in page  # a way back to the color grouping
     assert _names(c.get("/candidates?sort=bogus").text) == ["Bea", "Cara", "Abe"]  # unknown sort: the default
 
 
@@ -184,7 +184,7 @@ def test_the_color_filter_keeps_other_filters_and_sort_links(store):
 
 
 # ------------------------------------------------------------------- search
-def test_search_sorts_by_match_and_colored_first_groups_by_color(store):
+def test_search_is_best_match_first_and_an_old_colored_first_link_is_ignored(store):
     ids = {}
     for name, color in (("Plain Python Dev", None), ("Python Python Guru", "purple"), ("Python Fan", "red"), ("Python Rookie", "orange")):
         ids[name] = store.add_candidate(name=name, about="python " * (3 if "Guru" in name else 1))["id"]
@@ -192,16 +192,12 @@ def test_search_sorts_by_match_and_colored_first_groups_by_color(store):
             store.set_color(ids[name], color)
     c = local_client(store)
     plain = c.get("/candidates?q=python").text
-    assert "Best match first" in plain and "Colored first" in plain
+    assert 'name="cf"' not in plain and "Colored first" not in plain
     by_match = _names(plain)
-    assert sorted(by_match) == sorted(ids) and "checked" not in plain.split('name="cf"')[1].split(">")[0]
-    grouped = c.get("/candidates?q=python&cf=1").text
-    assert _names(grouped) == ["Python Fan", "Python Rookie", "Python Python Guru", "Plain Python Dev"]
-    assert "then grouped by color" in grouped and re.search(r'name="cf" value="1" checked', grouped)
-    # the match order inside "no color" and the filter still work with a search
+    assert sorted(by_match) == sorted(ids) and by_match[0] == "Python Python Guru"
+    assert _names(c.get("/candidates?q=python&cf=1").text) == by_match
+    # the filter still works with a search
     assert _names(c.get("/candidates?q=python&color=purple").text) == ["Python Python Guru"]
-    # the box is always there (without a search it says what it does)
-    assert 'name="cf"' in c.get("/candidates").text
 
 
 # ----------------------------------------------------------------- the pages
