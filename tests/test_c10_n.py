@@ -77,7 +77,7 @@ def test_near_odd_input_never_breaks(store):
 def test_near_help_text_everywhere(store, client):
     store.add_candidate(name="Someone")
     from pathlib import Path
-    assert "NEAR" in client.get("/").text
+    assert "NEAR" in client.get("/search").text
     assert "NEAR" in sq.__doc__
     root = Path(sq.__file__).parents[2]
     assert "NEAR" in (root / "src/talent/mcp_server.py").read_text()

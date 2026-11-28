@@ -338,7 +338,7 @@ def test_table_applies_each_filter_with_and_without_a_query(store, people):
 
 def test_today_search_takes_the_syntax_and_shows_tips(store, people):
     c = local_client(store)
-    home = c.get("/").text
+    home = c.get("/search").text
     assert "Search tips" in home and "python OR go" in home and "NOT manager" in home
     res = c.get("/", params={"q": 'python -recruiter'}).text
     assert "Ana Ruiz" in res and "Ben Cole" not in res

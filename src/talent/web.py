@@ -36,7 +36,7 @@ from . import injection, outreach
 from .sample_data import load_sample_data, remove_sample_data, sample_ids
 from . import decide, interviews, loops, offers, plan
 from . import bulkmove, chase, compare, desk, duplicates, opsreview, tour, updates
-from . import picks, private_tags, searchquery, xlsx, xlsx_export
+from . import picks, private_tags, searchquery, suggest, xlsx, xlsx_export
 from .paths import backups_dir, data_dir, db_path, imports_dir, resource_dir
 from .store import (CANDIDATE_FIELDS, CHANGE_KIND, CHANGE_SOURCES, DEFAULT_SETTINGS, FIELD_LABELS, DuplicateValue,
                     INTERVIEW_FORM_CHOICES, INTERVIEW_OUTCOME_LABELS, INTERVIEW_RESULT_CHOICES,
@@ -590,15 +590,26 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                 "real_count": store.count_candidates() - len(people), "has_sample": bool(people or sample_jobs)}
 
     @app.get("/search", response_class=HTMLResponse)
-    def search_fragment(request: Request, q: str = "", location: str = "", title: str = "", tag: str = "",
-                        offset: int = 0):
+    def search_page(request: Request, q: str = "", location: str = "", title: str = "", tag: str = "",
+                    offset: int = 0):
+        """Advanced search: the page, its results alone for a live update, or the next cards for "Show more"."""
         offset = max(0, offset)
+        searching = bool(q or location or title or tag)
         result = search.search(q, location=location or None, title=title or None, tag=tag or None, limit=50,
-                               offset=offset)
+                               offset=offset) if searching or offset else None
         ctx = dict(result=result, q=q, location=location, title=title, tag=tag, offset=offset,
-                   total_all=store.count_candidates(), searching=True, how_read=how_read_line(q, result))
-        # "Show more" asks for the next cards only, which replace the button.
-        return page(request, "_result_cards.html" if offset else "_results.html", **ctx)
+                   total_all=store.count_candidates(), searching=searching, how_read=how_read_line(q, result),
+                   results_base="/search")
+        if offset:
+            return page(request, "_result_cards.html", **ctx)
+        if is_htmx(request) and request.headers.get("HX-Target") == "results":
+            return page(request, "_results.html", **ctx) if searching else HTMLResponse("")
+        return page(request, "search.html", **ctx)
+
+    @app.get("/search/suggest", response_class=HTMLResponse)
+    def search_suggest(request: Request, q: str = ""):
+        """The header search's dropdown: matching people, companies and skills, then always the advanced search."""
+        return page(request, "_suggest.html", items=suggest.suggestions(store, q), advanced=suggest.advanced_href(q))
 
     # ------------------------------------------------------------ table
     def color_counts_here(q: str, tag: str, location: str, source: str, member: dict[str, Any], total: int,

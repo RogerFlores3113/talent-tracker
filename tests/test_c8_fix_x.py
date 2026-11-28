@@ -216,7 +216,7 @@ def test_candidates_page_shows_how_we_read_your_search(store, people):
 
 
 def test_search_tips_copy_mentions_lowercase_or(store, people):
-    r = local_client(store).get("/")
+    r = local_client(store).get("/search")
     assert "small letters" in r.text and "Write OR in capitals" not in r.text
 
 

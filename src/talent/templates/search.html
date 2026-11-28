@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Advanced search - Talent Search{% endblock %}
+{% block body %}
+<h1>Advanced search</h1>
+<form class="advsearch" action="/search" method="get" role="search"
+      hx-get="/search" hx-target="#results" hx-push-url="true" hx-trigger="input delay:150ms, search, submit">
+  <label for="adv-q">Search</label>
+  <input id="adv-q" type="search" name="q" value="{{ q }}" placeholder="Skills, companies, titles, names, notes" autocomplete="off">
+  <div class="filters">
+    <label>Title contains <input type="text" name="title" value="{{ title }}"></label>
+    <label>Location contains <input type="text" name="location" value="{{ location }}"></label>
+    <label>Has skill (exact) <input type="text" name="tag" value="{{ tag }}"></label>
+  </div>
+  <p class="actions"><button class="btn primary" type="submit">Search</button></p>
+  {% set tips_more_link = true %}{% set tips_open = true %}{% include "_search_tips.html" %}
+</form>
+<p class="sr-only" id="results-status" role="status"></p>
+<section id="results">{% if searching %}{% include "_results.html" %}{% endif %}</section>
+{% endblock %}
