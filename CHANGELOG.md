@@ -6,6 +6,9 @@ All notable changes to Talent Search. Newest first.
 
 ### Update check
 - Talent Search asks GitHub for its newest version each time it starts and every six hours, instead of once a day, so the notice names the version that is really out.
+
+### Today, Connect and Companies
+- Today has a thin line between each area and larger section headers.
 - AI buttons now read "Do it with AI", "Plan my week with AI" and so on, instead of naming Claude.
 - The Connect page shows Claude Desktop and Codex and ChatGPT side by side at the top. Opening it never connects anything by itself.
 - A Companies tab lists every company in your people and jobs, with who works there now, who worked there before and its open jobs.
