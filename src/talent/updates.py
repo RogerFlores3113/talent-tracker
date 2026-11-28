@@ -1,4 +1,5 @@
-"""Is there a newer Talent Search? A daily look at GitHub's latest release: the one thing the app fetches itself.
+"""Is there a newer Talent Search? A look at GitHub's latest release at start and every few hours: the one thing the
+app fetches itself.
 
 It asks GitHub's public API for the newest release's version number and sends nothing about the person or their
 candidates. The Settings switch turns it off (update_check). The packaged app checks in a background thread
@@ -29,7 +30,7 @@ from .store import Store, now_iso
 REPO = "RogerFlores3113/talent-tracker"
 LATEST_API = f"https://api.github.com/repos/{REPO}/releases/latest"
 RAW = f"https://raw.githubusercontent.com/{REPO}/main"
-CHECK_EVERY = timedelta(hours=24)
+CHECK_EVERY = timedelta(hours=6)
 
 log = logging.getLogger(__name__)
 
@@ -82,14 +83,17 @@ def due(store: Store, now: datetime | None = None) -> bool:
 
 
 def run_checks(store: Store, *, every: float = 3600.0) -> threading.Thread:
-    """The packaged app's daily check: a daemon thread that looks once an hour whether a day has passed."""
+    """The packaged app's check: a daemon thread that asks at start, since a release can come out within hours of the
+    last answer, then looks once an hour whether CHECK_EVERY has passed."""
     def loop() -> None:
+        first = True
         while True:
             try:
-                if enabled(store) and due(store):
+                if enabled(store) and (first or due(store)):
                     check(store)
             except Exception:  # never take the app down over an update check
                 log.exception("update check failed")
+            first = False
             time.sleep(every)
     t = threading.Thread(target=loop, name="update-check", daemon=True)
     t.start()
