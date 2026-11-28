@@ -2638,19 +2638,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
     def jobs_page(request: Request, status: str = ""):
         jobs = store.list_jobs(status if status in JOB_STATUSES else None)
         hints = actions.twin_hints(jobs)
-        by_manager = actions.by_manager(store)  # in-house: one row and one update per hiring manager
-        if by_manager:
-            rollup = actions.manager_rollup(store)
-            companies = [{**r, "text": actions.status_digest(store, hiring_manager=r["manager"])}
-                         for r in rollup if r["manager"]]
-        else:
-            rollup = [{**r, "label": r["company"]} for r in actions.company_rollup(store)]
-            companies = [{**r, "text": actions.status_digest(store, r["company"])} for r in rollup if r["company"]]
-        held = actions.held_jobs(store)
-        return page(request, "jobs.html", jobs=[{**j, "hint": hints.get(j["id"])} for j in jobs], status=status,
-                    rollup=rollup, companies=companies, held=held, by_manager=by_manager,
-                    digest_text=actions.status_digest(store) if rollup or held else "",
-                    hidden_notes=actions.digest_hidden_notes(store) if rollup else [])
+        return page(request, "jobs.html", jobs=[{**j, "hint": hints.get(j["id"])} for j in jobs], status=status)
 
     @app.post("/jobs/wording")
     async def save_wording(request: Request):
@@ -3279,7 +3267,18 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
 
     @app.get("/companies", response_class=HTMLResponse)
     def companies_page(request: Request):
-        return page(request, "companies.html", rows=reports.companies(store))
+        by_manager = actions.by_manager(store)  # in-house: one row and one update per hiring manager
+        if by_manager:
+            rollup = actions.manager_rollup(store)
+            companies = [{**r, "text": actions.status_digest(store, hiring_manager=r["manager"])}
+                         for r in rollup if r["manager"]]
+        else:
+            rollup = [{**r, "label": r["company"]} for r in actions.company_rollup(store)]
+            companies = [{**r, "text": actions.status_digest(store, r["company"])} for r in rollup if r["company"]]
+        held = actions.held_jobs(store)
+        return page(request, "companies.html", rows=reports.companies(store), rollup=rollup, companies=companies,
+                    held=held, by_manager=by_manager,
+                    digest_text=actions.status_digest(store) if rollup or held else "")
 
     # ------------------------------------------------------------ clients
     @app.get("/clients", response_class=HTMLResponse)
