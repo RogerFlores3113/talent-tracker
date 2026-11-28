@@ -455,8 +455,9 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "same-origin")
         response.headers.setdefault("Content-Security-Policy", CSP)
-        if not path.startswith("/static/"):  # pages, the API, the export and backups: never kept in the browser cache
-            response.headers["Cache-Control"] = "no-store"
+        # pages, the API, the export and backups are never kept; static files are kept but always rechecked, so an
+        # update never runs the old script (the ETag makes the recheck a cheap 304)
+        response.headers["Cache-Control"] = "no-cache" if path.startswith("/static/") else "no-store"
         return response
 
     def flash_to_cookie(request: Request, response: Response) -> None:

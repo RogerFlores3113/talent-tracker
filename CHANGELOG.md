@@ -4,6 +4,9 @@ All notable changes to Talent Search. Newest first.
 
 ## [Unreleased]
 
+### Fixes
+- After an update, Settings could run the old version's script: nothing saved by itself and a picked theme switched back. The browser now checks for new app files every time.
+
 ### Candidates table
 - The search line is one row: search, location and job. Skill, Found via, client and stage moved into More filters.
 - Saved searches sit under More filters with a clear "Save this search" button. Search tips open in a panel on the right.
