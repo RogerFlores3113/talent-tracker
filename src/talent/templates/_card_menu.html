@@ -1,0 +1,30 @@
+{#- A pipeline card's ⋯ menu: move to any stage (an out stage asks why first), and submit to the client.
+    Needs a (the person on the card), g (their stage group), stages, view and hl_param. -#}
+<details class="menu-wrap card-menu">
+  <summary class="btn icon small ghost" aria-label="Move or submit {{ a.candidate_name }}">⋯</summary>
+  <ul class="menu">
+    <li class="label">Move to</li>
+    {% for s in stages %}
+    {% if s.name | lower == a.stage | lower %}
+    <li><span class="on" aria-current="true">{{ s.name }} <span class="muted">now</span></span></li>
+    {% elif s.outcome == 'lost' %}
+    <li><details class="why"><summary>{{ s.name }}…</summary>
+      <form method="post" action="/jobs/{{ job.id }}/move" hx-post="/jobs/{{ job.id }}/move" hx-target="#pipeline">
+        <input type="hidden" name="candidate_id" value="{{ a.candidate_id }}"><input type="hidden" name="stage" value="{{ s.name }}"><input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="hl" value="{{ hl_param }}">
+        <ul class="menu-sub" aria-label="Why {{ a.candidate_name }} is going to {{ s.name }}">
+          {% for r, like in move_reasons() if (s.name | lower) not in like.split('|') %}<li><button type="submit" name="notes" value="Reason: {{ r }}">{{ r }}</button></li>{% endfor %}
+          <li><button type="submit" name="notes" value="">No reason</button></li>
+        </ul>
+      </form></details></li>
+    {% else %}
+    <li><form method="post" action="/jobs/{{ job.id }}/move" hx-post="/jobs/{{ job.id }}/move" hx-target="#pipeline">
+      <input type="hidden" name="candidate_id" value="{{ a.candidate_id }}"><input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="hl" value="{{ hl_param }}">
+      <button type="submit" name="stage" value="{{ s.name }}">{{ s.name }}</button></form></li>
+    {% endif %}
+    {% endfor %}
+    {% if job.company and g.outcome == 'open' and not inhouse() %}
+    <li class="sep" role="separator"></li>
+    <li><a href="/jobs/{{ job.id }}/submit/{{ a.candidate_id }}">{{ 'Write-up' if 'submit' in g.name | lower or 'present' in g.name | lower else 'Submit to client' }}</a></li>
+    {% endif %}
+  </ul>
+</details>

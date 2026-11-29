@@ -52,7 +52,8 @@ def test_today_next_steps_when_nothing_needs_you(store, monkeypatch):
     monkeypatch.setattr(integrations, "claude_connected", lambda path=None: False)
     store.add_candidate(name="Ana Ruiz")
     html = local_client(store).get("/").text
-    assert "Nothing needs you today" in html and 'id="next-steps"' in html
+    # the redesigned Today says it in its heading
+    assert '<h1>Today <span class="muted">nothing to do</span></h1>' in html and 'id="next-steps"' in html
     assert "Create your first job" in html and "Connect your AI app" in html
     assert "Import people" not in html  # there are people already
     monkeypatch.setattr(integrations, "claude_connected", lambda path=None: True)
@@ -102,7 +103,8 @@ def test_footer_and_job_header_wording(store):
     assert '<a href="/changes">History</a>' in foot and "AI changes" not in foot and f"· v{__version__}" not in foot
     job = store.add_job("Backend Engineer", company="Acme")
     jid = job["id"] if isinstance(job, dict) else job
-    assert "in the running" in local_client(store).get(f"/jobs/{jid}").text
+    # the shared job header counts people as "active" (and "out" once someone is out)
+    assert '<p class="sub job-facts">Acme · 0 active</p>' in local_client(store).get(f"/jobs/{jid}").text
 
 
 def test_candidates_sort_line_is_one_clear_line(store):

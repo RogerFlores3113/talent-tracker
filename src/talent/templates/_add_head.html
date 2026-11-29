@@ -1,0 +1,14 @@
+{#- The head of the three Add pages: Type it in, Paste a resume, Import a CSV. Needs add_tab. -#}
+{% from "_macros.html" import recipe_buttons, cur %}
+<p class="fine crumbs"><a href="/candidates">Candidates</a> /</p>
+<div class="page-head">
+  <h1>{{ 'Import a CSV' if add_tab == 'import' else 'Add a candidate' }}</h1>
+  <div class="acts">{{ recipe_buttons(linkedin_prompt(), "Save from LinkedIn with AI") }}</div>
+</div>
+<div class="toolbar">
+  <nav class="seg" aria-label="How to add">
+    {% for key, href, label in [('type', '/candidates/new', 'Type it in'), ('paste', '/paste', 'Paste a resume'), ('import', '/import', 'Import a CSV')] %}
+    <a href="{{ href }}{{ '?job_id=' ~ job_id if job_id is defined and job_id and key == 'type' else '' }}" class="{{ 'on' if add_tab == key }}"{{ cur(add_tab == key) }}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+</div>

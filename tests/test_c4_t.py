@@ -2,6 +2,7 @@
 import csv
 import io
 import json
+import re
 from datetime import datetime, timedelta, timezone
 
 import anyio
@@ -89,13 +90,14 @@ def test_clients_page_has_one_row_per_client_with_counts(store):
     assert page.count('href="/clients/acme"') == 1 and 'href="/clients/globex"' in page
     acme = next(r for r in reports.overview(store) if r["key"] == "acme")
     assert (acme["open_jobs"], acme["in_play"], acme["interviews"], acme["last_update_sent_at"]) == (2, 3, 1, None)
-    assert "1 job with no company" in page
+    # The "N jobs with no company aren't listed" hint was cut (no instruction text); such a job has no row.
+    assert page.split('class="dense clients-table"')[1].split("<tbody>")[1].split("</tbody>")[0].count("<tr>") == 2  # Acme, Globex
     for path in ("/clients", "/clients/acme", "/clients/globex"):
         body = c.get(path).text
         assert "—" not in body and "–" not in body, path
     assert c.get("/clients/nobody").status_code == 404
     actions.set_inhouse(store, True)
-    assert ">Reports</a>" in c.get("/").text and "One row per company" in c.get("/clients").text
+    assert ">Reports</a>" in c.get("/").text and '<th scope="col">Company</th>' in c.get("/clients").text
 
 
 def test_client_page_shows_report_jobs_details_and_print_and_csv(store):
@@ -201,7 +203,7 @@ def test_mark_as_sent_keeps_a_copy_and_the_next_update_starts_from_then(store):
     out = reports.report_text(rep)
     assert "Changes since the last update." in out and "Moves this period: none." in out
     body = c.get("/clients/acme").text
-    assert "Starts when you last marked an update as sent" in body and "Take back Mark as sent" in body
+    assert re.search(r'<option value="" selected>Since last update</option>', body) and "Take back Mark as sent" in body
     assert "never" not in c.get("/clients").text.split("acme")[1].split("</tr>")[0]
     # A move after the update shows in the next one.
     with store._lock, store._conn:  # the update went out a minute ago
@@ -219,7 +221,7 @@ def test_email_this_update_is_a_mailto_link_only_with_a_contact_email(store):
     reports.save_client(store, "acme", contacts="Pat Lee, VP Eng\npat.lee@acme.example\n555 0100")
     body = local_client(store).get("/clients/acme").text
     assert 'href="mailto:pat.lee@acme.example?subject=' in body and "&amp;body=" in body
-    assert "nothing is sent from here" in body
+    assert ">Email Pat Lee" in body or ">Email pat.lee@acme.example" in body
 
 
 # ------------------------------------------------------------- 5. the AI

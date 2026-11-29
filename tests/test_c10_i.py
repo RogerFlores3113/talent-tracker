@@ -230,7 +230,11 @@ def test_the_week_ics_and_the_week_page_buttons_cover_the_weeks_months(store):
     assert r.text.count("BEGIN:VEVENT") == 2 and "Next week" not in r.text
     assert c.get("/interviews.ics?week=garbage").status_code == 400
     html = c.get("/interviews?view=week&week=2026-11-30").text
-    assert "Download this week" in html and "Download November 2026" in html and "Download December 2026" in html
+    # the week page's "Export .ics ▾" menu: this week, then each month the week touches
+    menu = html.split('id="calendar-tools"', 1)[1].split("</details>", 1)[0]
+    assert '<a href="/interviews.ics?week=2026-11-30" download>This week</a>' in menu
+    assert '<a href="/interviews.ics?month=2026-11" download>November 2026</a>' in menu
+    assert '<a href="/interviews.ics?month=2026-12" download>December 2026</a>' in menu
     assert "/interviews.ics?month=2026-12" in html and "/interviews.ics?week=2026-11-30" in html
 
 

@@ -2,21 +2,13 @@
 {% block title %}Interviews · {{ m.label }} · Talent Search{% endblock %}
 {% block bodyclass %}wide{% endblock %}
 {% block body %}
-<div class="sec-head">
-  <div>
-    <h1>Interviews</h1>
-    <p class="sub">{{ m.label }} · {{ m.total }} session{{ '' if m.total == 1 else 's' }} across all jobs (cancelled ones not counted)</p>
-  </div>
-  <nav class="seg" aria-label="View">
-    <a class="on" href="/interviews?view=month&amp;month={{ m.first.strftime('%Y-%m') }}" aria-current="page">Month</a>
-    <a href="/interviews?view=week&amp;week={{ (m.today if m.this_month else m.first).isoformat() }}">Week</a>
-  </nav>
-  <nav class="cal-nav" aria-label="Month">
-    <a class="btn ghost small" href="/interviews?view=month&amp;month={{ m.prev.strftime('%Y-%m') }}" rel="prev"><span aria-hidden="true">&larr;</span> <span class="cal-vh">Previous month: </span>{{ m.prev_label }}</a>
-    <a class="btn ghost small" href="/interviews?view=month"{% if m.this_month %} aria-current="page"{% endif %}>Today</a>
-    <a class="btn ghost small" href="/interviews?view=month&amp;month={{ m.next.strftime('%Y-%m') }}" rel="next"><span class="cal-vh">Next month: </span>{{ m.next_label }} <span aria-hidden="true">&rarr;</span></a>
-  </nav>
-</div>
+{% with view = 'month', label = m.label,
+   prev_href = '/interviews?view=month&month=' ~ m.prev.strftime('%Y-%m'), next_href = '/interviews?view=month&month=' ~ m.next.strftime('%Y-%m'),
+   today_href = '/interviews?view=month', today_on = m.this_month, month_href = '/interviews?view=month&month=' ~ m.first.strftime('%Y-%m'),
+   week_href = '/interviews?view=week&week=' ~ (m.today if m.this_month else m.first).isoformat(),
+   ics_month = m.first.strftime('%Y-%m'), ics_week = '', ics_months = [] %}
+{% include "_interviews_head.html" %}
+{% endwith %}
 
 {% if m.clashes %}
 <section class="panel" id="clashes">
@@ -24,10 +16,8 @@
   <ul>{% for c in m.clashes %}<li>{{ c.text }}.</li>{% endfor %}</ul>
 </section>
 {% endif %}
-{% include "_interviews_zone.html" %}
 
-<section class="panel" id="interviews-view">
-  {% if not m.total %}<p class="none">Nothing booked in {{ m.label }}. Interviews you or your AI app log on profiles show up here.</p>{% endif %}
+<section id="interviews-view">
   <div class="cal" role="group" aria-label="Interviews in {{ m.label }}">
     <div class="cal-head" aria-hidden="true">{% for n in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] %}<div class="{{ 'weekend' if loop.index > 5 }}">{{ n }}</div>{% endfor %}</div>
     {% for wk in m.weeks %}
@@ -49,12 +39,10 @@
   <p class="cal-key fine" role="group" aria-label="Color key">
     <span class="cal-chip st-upcoming">Upcoming</span>
     <span class="cal-chip st-done">Done</span>
-    <span class="cal-chip st-owes">Needs outcome or feedback</span>
+    <span class="cal-chip st-owes">Needs feedback</span>
     <span class="cal-chip st-cancelled">Cancelled</span>
     <span class="cal-chip st-upcoming clash">Clash</span>
   </p>
 </section>
 
-{% set ics_month = m.first.strftime('%Y-%m') %}
-{% include "_interviews_calendar.html" %}
 {% endblock %}

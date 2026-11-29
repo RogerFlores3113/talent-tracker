@@ -251,7 +251,7 @@ def test_per_manager_agency_update_offers_the_main_contact_on_cc(store):
     _agency(store, "Acme Payments", "Frontend", manager="Priya Shah", email="priya@acme.com")
     reports.save_client(store, "acme payments", contacts="Jordan <jordan@acme.com>")
     page = local_client(store).get("/clients/acme-payments").text
-    assert "Or with jordan@acme.com on Cc" in page and "&amp;cc=jordan@acme.com" in page
+    assert "Email with jordan@acme.com on Cc" in page and "&amp;cc=jordan@acme.com" in page
 
 
 def test_new_copy_has_no_dashes(store):

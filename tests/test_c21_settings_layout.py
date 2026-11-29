@@ -15,7 +15,7 @@ def test_the_index_lists_every_section_in_page_order(store):
     page = local_client(store).get("/settings").text
     nav = page.split('aria-label="Settings sections"', 1)[1].split("</nav>", 1)[0]
     ids = re.findall(r'href="#([a-z-]+)"', nav)
-    assert len(ids) == 15 and ids[0] == "look" and ids[-1] == "demo-data"
+    assert ids == ["look", "ai-apps", "today", "hiring-for", "time-zone", "data", "tags", "updates", "demo-data"]
     body = page.split("</nav>", 1)[1]
     at = [body.index(f'id="{i}"') for i in ids]
     assert at == sorted(at)  # the list reads in the same order as the page
@@ -33,7 +33,9 @@ def test_settings_has_no_save_buttons_and_no_save_bar(store):
 
 
 def test_autosave_is_wired_in_the_script():
-    assert "form[data-settings-form]" in JS and 'f.addEventListener("change", () => save(f))' in JS
+    # Controls sit outside their form (form="..."), so the page listens and saves the control's own form.
+    assert "form[data-settings-form]" in JS
+    assert 'document.addEventListener("change", e => { const f = formOf(e); if (f) save(f); })' in JS
     assert "keepalive: true" in JS and "s.timer = window.setTimeout(() => save(f, false, true), 800)" in JS
     assert 'window.addEventListener("pagehide", flush)' in JS and 'visibilityState === "hidden"' in JS
     assert "f.submit()" in JS  # a refused value shows the server's own message

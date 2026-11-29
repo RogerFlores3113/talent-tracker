@@ -110,7 +110,7 @@ def test_a_symlinked_skill_folder_is_skipped(home, tmp_path):
 
 def test_panel_leads_with_what_skills_are_and_names_the_real_folder(store, home):
     page = local_client(store).get("/connect").text
-    assert "Skills come with the connection" in page and "short written guides" in page
+    assert 'id="skills-panel"' in page and "skills come with the connection" in page
     assert "talent install-skills" in page and html.escape(str(skills.source_dir())) in page
     assert "skills/INSTALL-SKILLS.md" not in page and "marker file" not in page
     assert ".zip" not in page  # no zips to upload by hand
@@ -196,11 +196,13 @@ def test_tour_shows_colors_saved_searches_and_skills(store):
     assert ids.index("connect") < ids.index("load") < ids.index("colors") < ids.index("saved")
     assert "skills" not in ids and len(ids) == 11 and ids[2] == "load"  # skills come with the connection
     colors = step_of(data, "colors")
-    assert colors["target"] == [".colorbar"]
+    assert colors["target"] == [".colorbar", ".table-wrap"]  # the bar shows once someone has a color
     assert "nothing else to add" in step_of(data, "connect")["body"] and step_of(data, "saved")["path"] == "/candidates"
-    store.add_candidate(name="Ana Ruiz")  # an empty list hides the color chips
+    ana = store.add_candidate(name="Ana Ruiz")  # an empty list hides the color chips
+    assert 'class="colorbar"' not in c.get("/candidates").text  # and so does a list where nobody has a color yet
+    c.post(f"/candidates/{ana['id']}/color", data={"color": "red"})
     page = c.get("/candidates").text
-    assert 'class="colorbar"' in page and 'class="savedbar"' in page and 'id="skills-panel"' in c.get("/connect").text
+    assert 'class="colorbar"' in page and 'savedbar' in page and 'id="skills-panel"' in c.get("/connect").text
 
 
 def test_connect_steps_say_you_can_connect_later_and_fall_back_when_the_button_is_disabled(store):
@@ -307,8 +309,8 @@ def test_removal_notice_travels_in_the_cookie_not_the_address(store):
 def test_full_tour_can_be_replayed_from_the_footer_and_settings(store):
     store.add_candidate(name="Jordan Pierce")
     c = local_client(store)
-    assert 'href="/?tour=full"' in c.get("/connect").text
-    assert 'value="full"' in c.get("/settings").text
+    settings = c.get("/settings").text  # Settings, Tour and demo data: Take the full tour
+    assert 'id="demo-data"' in settings and 'action="/tour/start"' in settings and 'value="full"' in settings
     data = tour_data(c.get("/?tour=full"))
     assert data["mode"] == "full" and data["steps"][0]["id"] == "welcome"
 

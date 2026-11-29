@@ -1,0 +1,32 @@
+{#- The Interviews page head, shared by Month and Week. Needs: view, label, prev_href, next_href, today_href, month_href,
+    week_href, today_on (this is the current month or week), calendar_prompt, and for Export .ics: ics_week (a Monday) or ics_month ('2026-11'), and ics_months. -#}
+{% from "_macros.html" import recipe_buttons %}
+<div class="page-head">
+  <h1>Interviews</h1>
+  <div class="acts">
+    {{ recipe_buttons(calendar_prompt, "Log from my calendar") }}
+    <details class="menu-wrap" id="calendar-tools"><summary class="btn" aria-label="Export to your calendar (.ics)">Export .ics ▾</summary>
+      <ul class="menu">
+        {% if ics_week %}<li><a href="/interviews.ics?week={{ ics_week }}" download>This week</a></li>{% endif %}
+        {% if ics_month %}<li><a href="/interviews.ics?month={{ ics_month }}" download>This month</a></li>{% endif %}
+        {% for mo in ics_months or [] %}<li><a href="/interviews.ics?month={{ mo.first }}" download>{{ mo.label }}</a></li>{% endfor %}
+        <li><a href="/interviews.ics" download>All upcoming</a></li>
+      </ul></details>
+  </div>
+</div>
+<div class="toolbar">
+  <nav class="cal-nav" aria-label="{{ 'Month' if view == 'month' else 'Week' }}">
+    <a class="btn icon small" href="{{ prev_href }}" rel="prev" aria-label="Previous {{ view }}">←</a>
+    <strong class="cal-label">{{ label }}</strong>
+    <a class="btn icon small" href="{{ next_href }}" rel="next" aria-label="Next {{ view }}">→</a>
+    <a class="btn small" href="{{ today_href }}"{% if today_on %} aria-current="page"{% endif %}>Today</a>
+  </nav>
+  <div class="actions-inline end">
+    <a class="fine" id="iv-zone" href="/settings#time-zone" title="Change time zone">{{ local_zone() or "This computer's time" }}</a>
+    <nav class="seg" aria-label="View">
+      <a href="{{ month_href }}" class="{{ 'on' if view == 'month' }}"{% if view == 'month' %} aria-current="page"{% endif %}>Month</a>
+      <a href="{{ week_href }}" class="{{ 'on' if view == 'week' }}"{% if view == 'week' %} aria-current="page"{% endif %}>Week</a>
+    </nav>
+  </div>
+</div>
+{% include "_zone_unset.html" %}

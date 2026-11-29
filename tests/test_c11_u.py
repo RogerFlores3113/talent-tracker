@@ -67,7 +67,7 @@ def test_every_view_still_clean_and_the_table_ones_load_the_table_css():
         assert not re.findall(r"""(?:src|href)\s*=\s*['"]?https?://""", html), name
     for name in WITH_TABLE:
         assert "table.ptable" in view_html(name), name
-    assert "table.ptable" not in view_html("pipeline")
+    assert "table.ptable" not in view_html("jobs")
 
 
 def test_kit_documents_the_new_helpers():
@@ -81,10 +81,17 @@ def test_kit_documents_the_new_helpers():
 
 def test_views_never_write_directly():
     from talent.mcp_views import _DIR
-    for name in ("pipeline", "decide", "today", "saved"):
-        js = (_DIR / f"{name}.js").read_text()
-        assert "callTool(" not in js and "tools/call" not in js and "req(" not in js, name
-        assert "askOrLink(" in js or "confirmSend(" in js, name  # c11 W: a pick or move asks first, then sends
+    for name in ("jobs", "compare", "agenda", "status"):
+        js = (_DIR / f"{name}.js").read_text(encoding="utf-8")
+        assert "tools/call" not in js and "req(" not in js, name
+        # the only tools a view calls itself read: Agenda's other lists, Compare's export and narrower compare
+        called = set(re.findall(r'callTool\("(\w+)"', js))
+        assert called <= {"compare_candidates", "export_candidates_xlsx"}, (name, called)
+    agenda = (_DIR / "agenda.js").read_text(encoding="utf-8")
+    assert all(t in agenda for t in ('"list_action_items"', '"list_interviews"', '"list_followups"', '"list_feedback_owed"'))
+    for name in ("agenda", "compare"):  # a move asks first, then sends to Claude
+        js = (_DIR / f"{name}.js").read_text(encoding="utf-8")
+        assert "confirmSend(" in js, name
     # the Shortlist keeps its existing keyed tools and adds no new ones
     js = (_DIR / "shortlist.js").read_text()
     assert "keep_prospects" in js and "pass_prospects" in js and "shortlist_card_key" in js

@@ -115,8 +115,10 @@ def test_settings_lists_label_looking_tags_first_and_pages_the_rest(store):
     assert all(not looks_private(t["tag"]) for t in v["others"]) and len(v["others"]) == 200 and v["pages"] == 2
     assert settings_view(store, "skill229")["others_total"] == 1
     assert not looks_private("open to work") and looks_private("to call") and looks_private("sourced-nov")
-    page = local_client(store).get("/settings").text
-    assert 'id="private-tags"' in page and "stay on this computer" in page
+    c = local_client(store)
+    assert 'href="/settings/tags#private-tags"' in c.get("/settings").text  # Settings links to its own page
+    page = c.get("/settings/tags").text
+    assert 'id="private-tags"' in page and "Only on this computer" in page
     assert 'aria-label="Make dnc private for 1 person"' in page and "Next page" in page
     assert "Page 1 of 2" in page
 
@@ -136,7 +138,7 @@ def test_one_person_make_private_leaves_everyone_else(store):
 def test_candidate_page_shows_private_tags_apart_and_the_filter_finds_them(ready):
     store, job, ana, c = ready
     page = c.get(f"/candidates/{ana['id']}").text
-    assert "Private tags" in page and "only on this computer" in page and "sourced-nov" in page
+    assert "Private tags" in page and "only on this computer" in page.lower() and "sourced-nov" in page
     assert "Recruiter: Priya" in page
     skills_area = page.split('id="private-tags"')[0]
     assert "sourced-nov" not in skills_area

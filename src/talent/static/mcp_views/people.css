@@ -1,16 +1,17 @@
-/* People view: carousel and table */
+/* People table (People and Shortlist views) */
 .carousel{position:relative}
-.cnav{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
-.cnav .count{font-weight:600;min-width:4.5rem;text-align:center}
-.cnav .navbtn{width:32px;padding:0;justify-content:center;font-size:1.1rem}
-.strip{display:flex;gap:4px;overflow-x:auto;padding:2px;margin:0 0 8px;list-style:none}
-.strip button{background:none;border:0;padding:0;cursor:pointer;border-radius:50%}
-.strip button[aria-current=true] .avatar{outline:2px solid var(--accent);outline-offset:1px}
-.pick{display:inline-flex;gap:4px;align-items:center;font-size:.8125rem}
-.tbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+.carousel[tabindex]:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.dot{display:inline-block;width:var(--space-2);height:var(--space-2);border-radius:50%;background:var(--muted);margin-right:var(--space-1)}
+.dot.c-red{background:var(--tag-red)}.dot.c-orange{background:var(--tag-orange)}.dot.c-yellow{background:var(--tag-yellow)}.dot.c-green{background:var(--tag-green)}.dot.c-blue{background:var(--tag-blue)}.dot.c-purple{background:var(--tag-purple)}
+.savedbox{border-left:3px solid var(--accent);padding:var(--space-1) var(--space-2);margin-top:var(--space-1);background:var(--chip);border-radius:var(--radius-xs)}
+.keepinto{display:inline-flex;gap:var(--space-2);align-items:center;margin-left:auto}
+.toolbar{margin:0 0 var(--space-3)}
+.prospect .fit{margin-top:var(--space-1)}
+.pick{display:inline-flex;gap:var(--space-1);align-items:center;font-size:var(--fs-sm)}
+.tbar{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;margin:var(--space-2) 0}
 .tbar .sel{font-weight:600}
-table.ptable{width:100%;border-collapse:collapse;font-size:.75rem;table-layout:auto}
-table.ptable caption{text-align:left;font-weight:700;font-size:.8125rem;padding:4px 0}
+table.ptable{width:100%;border-collapse:collapse;font-size:var(--fs-xs);table-layout:auto}
+table.ptable caption{text-align:left;font-weight:700;font-size:var(--fs-sm);padding:var(--space-1) 0}
 table.ptable th,table.ptable td{padding:0 6px;height:30px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle;max-width:10rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 table.ptable thead th{position:sticky;top:0;background:var(--surface);font-weight:600}
 table.ptable th button.sort{font:inherit;font-weight:600;background:none;border:0;padding:0;cursor:pointer;color:inherit;display:inline-flex;gap:2px;align-items:center}
@@ -23,7 +24,7 @@ table.ptable .out{color:var(--muted);text-decoration:line-through;text-decoratio
 @media (max-width:560px){
  table.ptable thead{position:absolute;left:-9999px}
  table.ptable,table.ptable tbody,table.ptable tr,table.ptable td,table.ptable th[scope=row]{display:block;max-width:none;white-space:normal}
- table.ptable tr{border:1px solid var(--line);border-radius:8px;margin-bottom:8px;padding:6px 8px}
+ table.ptable tr{border:1px solid var(--line);border-radius:var(--radius-sm);margin-bottom:8px;padding:6px 8px}
  table.ptable td,table.ptable th[scope=row]{border:0;height:auto;padding:1px 0}
  table.ptable td[data-label]::before{content:attr(data-label) ": ";color:var(--muted)}
  table.ptable td.pickcell{order:-1}
@@ -31,7 +32,6 @@ table.ptable .out{color:var(--muted);text-decoration:line-through;text-decoratio
  table.ptable tr{display:flex;flex-direction:column}
  table.ptable td.pickcell{order:-2}table.ptable th[scope=row]{order:-1}
 }
-@media (forced-colors:active){.btn,.chip,.avatar{border:1px solid ButtonText}.btn.primary{background:Highlight;color:HighlightText}mark{background:Highlight;color:HighlightText}}
 
 /* People table: columns size to what they hold and text wraps, so nothing is clipped or scrolls sideways
    (full screen adds Added, Updated and Color; inline keeps the compact set; below 560px it stacks) */
@@ -52,6 +52,8 @@ table.ptable.hide-title .k-title,table.ptable.hide-company .k-company,table.ptab
 /* finalists table */
 table.ftable th,table.ftable td{max-width:none;white-space:normal;height:auto;padding:6px;vertical-align:top;overflow:visible;text-overflow:clip}
 table.ftable td.k-acts{min-width:11rem}
+/* Finalists has no tick column, so its Name column isn't pinned: pinned, it covered Verdicts */
+table.ptable.ftable th.k-name,table.ptable.ftable th[scope=row].k-name{position:static;box-shadow:none}
 table.ftable tr.qrow td{background:var(--chip);border-bottom:1px solid var(--line)}
 table.ftable tr.qrow:hover{background:none}
 .quotes{padding:2px 0}.quotes .iv{margin:6px 0}
@@ -81,22 +83,22 @@ table.ptable.hide-job .k-job,table.ptable.hide-email .k-email,table.ptable.hide-
 }
 @media (max-width:560px){.tablebox .edge{display:none}.scrollhint{display:none}}
 
-.hlbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0;position:sticky;top:0;z-index:6;background:var(--surface);padding:4px 0;border-bottom:1px solid var(--line)}
+.hlbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin:6px 0;position:sticky;top:0;z-index:6;background:var(--surface);padding:var(--space-1) 0;border-bottom:1px solid var(--line)}
 table.ptable tr.hlrow>td.pickcell{box-shadow:inset 4px 0 0 var(--edge)}
 table.ptable tr[data-edge=red]{--edge:#c62828}table.ptable tr[data-edge=yellow]{--edge:#f6d53d}table.ptable tr[data-edge=green]{--edge:#1f7a3d}
 table.ptable tr[data-edge=blue]{--edge:#2563c9}table.ptable tr[data-edge=purple]{--edge:#7b3fc4}table.ptable tr[data-edge=orange]{--edge:#f59a23}
 @media (max-width:560px){table.ptable tr.hlrow{box-shadow:inset 4px 0 0 var(--edge)}table.ptable tr.hlrow>td.pickcell{box-shadow:none}}
-@media (min-width:561px){table.ptable td.k-skills{min-width:9.5rem}table.ptable td.k-skills .chips{flex-wrap:wrap;gap:4px}table.ptable td.k-skills .chip{white-space:nowrap}}
+@media (min-width:561px){table.ptable td.k-skills{min-width:9.5rem}table.ptable td.k-skills .chips{flex-wrap:wrap;gap:var(--space-1)}table.ptable td.k-skills .chip{white-space:nowrap}}
 
 /* cycle 14 D2: Columns button, title picks, quiet status line, the row tint reaching the sticky cells */
-.colspanel{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;border:1px solid var(--line);border-radius:8px;background:var(--chip);padding:6px 10px;margin:0 0 6px}
-.colopt{display:inline-flex;gap:4px;align-items:center;font-size:.8125rem}
-button.titlebtn{font:inherit;color:inherit;background:none;border:1px solid transparent;border-radius:999px;padding:0 4px;margin:0 -4px;cursor:pointer;text-align:left}
+.colspanel{display:flex;flex-wrap:wrap;gap:var(--space-1) 14px;align-items:center;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--chip);padding:var(--space-2) var(--space-3);margin:0 0 6px}
+.colopt{display:inline-flex;gap:var(--space-1);align-items:center;font-size:var(--fs-sm)}
+button.titlebtn{font:inherit;color:inherit;background:none;border:1px solid transparent;border-radius:var(--radius-pill);padding:0 4px;margin:0 -4px;cursor:pointer;text-align:left}
 button.titlebtn:hover{border-color:var(--accent)}
 button.titlebtn.chip.hl{padding:1px 8px;margin:0;border-color:var(--text)}
 .tophint{margin:0 0 3px;font-weight:600}.tophint.muted{font-weight:400}
 .xlstatus{min-height:2.7em;margin:0 0 4px;overflow-wrap:anywhere}
-.xlstatus code.path{font-family:ui-monospace,Menlo,monospace;font-size:.6875rem;user-select:all}
+.xlstatus code.path{font-family:ui-monospace,Menlo,monospace;font-size:var(--fs-xs);user-select:all}
 table.ptable tr.sel>th[scope=row].k-name,table.ptable tr.sel>td.pickcell,table.ptable tr.sel>th[scope=row]{background:var(--chip)}
 table.ptable tbody tr:hover>th[scope=row].k-name,table.ptable tbody tr:hover>td.pickcell{background:var(--chip)}
 table.ptable tr.hlrow>td.pickcell{box-shadow:inset 4px 0 0 var(--edge)}

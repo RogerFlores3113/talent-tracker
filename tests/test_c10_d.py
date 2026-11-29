@@ -216,8 +216,10 @@ def test_connect_page_leads_with_the_plain_question_and_folds_the_jargon(store, 
     from conftest import local_client
     _connect_env(tmp_path, monkeypatch)
     page = local_client(store).get("/connect").text
-    fold = page.index("Details for technical users")
-    assert page.index("Connect your AI app</h2>") < page.index('id="claude-panel"') < fold
+    # the redesign folds everything past Claude Desktop and Codex into "Other apps", then "Details for technical users"
+    fold = page.index('id="other-apps"')
+    assert fold < page.index('<summary>Details for technical users</summary>')
+    assert page.index("Connect your AI app</h1>") < page.index('id="claude-panel"') < fold
     plain = page[:fold]
     for jargon in ("MCP", "mcpServers", "config.toml", "JSON", "Show full report"):
         assert jargon not in plain, jargon

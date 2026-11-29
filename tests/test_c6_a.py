@@ -108,8 +108,8 @@ def test_hold_every_stage_move_option_and_the_settings_copy(cautious):
     res = call(server, "move_stage", candidate_id=ana["id"], job_id=job["id"], stage="Screening")
     assert store.pipeline(job["id"])[0]["stage"] == "Offer" and "Waiting" in text(res)
     page = c.get("/settings").text
-    assert "Hold new emails and phones too" in page and "Hold every stage move" in page
-    assert "a move to Offer included, are not held unless you turn on Hold every stage move" in page
+    assert "Ask before new emails and phones" in page and "Ask before every stage move" in page
+    assert 'name="ai_hold_moves" value="1" form="settings-cautious" checked' in page
     assert "—" not in page and "–" not in page
 
 

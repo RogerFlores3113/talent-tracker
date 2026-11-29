@@ -1,6 +1,7 @@
 """Cycle 2, fixer F: re-review bugs and cheap wins."""
 import csv
 import io
+import re
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 
@@ -258,8 +259,10 @@ def test_leave_out_is_remembered_per_job(store):
     c = local_client(store)
     r = c.post(f"/jobs/{job['id']}/omit", data={"omit": ["Rejected", "nope"]}, follow_redirects=False)
     assert "leave out Rejected" in _msg(r) and actions.saved_omit(store, job["id"]) == ["Rejected"]
-    page = c.get(f"/jobs/{job['id']}").text
-    assert 'value="Rejected" checked' in page and "Lena Park" not in actions.job_status_text(store, job["id"])
+    page = c.get(f"/jobs/{job['id']}/edit").text  # the Leave out checkboxes are on Edit job
+    assert re.search(r'value="Rejected"[^>]*\bchecked\b', page) and "Lena Park" not in actions.job_status_text(store, job["id"])
+    copy = re.search(r'data-copy-text="([^"]*)"', c.get(f"/jobs/{job['id']}").text).group(1)
+    assert "Ana Ruiz" in copy and "Lena Park" not in copy  # Copy client update leaves them out too
     assert "Lena Park" not in actions.status_digest(store, "Globex")
     assert "Lena Park" not in c.get("/jobs").text
     server = build_server(store)

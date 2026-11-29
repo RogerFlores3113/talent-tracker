@@ -200,9 +200,9 @@ def test_real_profile_links_still_pass():
 # ------------------------------------------------------------- 7. chat card
 def test_save_candidates_has_a_chat_card(store):
     tools = {t.name: t for t in anyio.run(build_server(store).list_tools)}
-    assert tools["save_candidates"].meta["ui"]["resourceUri"] == versioned_uri("saved")
-    html = view_html("saved")
-    assert "Needs your answer" in html and "innerHTML" not in html and "undo this whole batch" in html
+    assert tools["save_candidates"].meta["ui"]["resourceUri"] == versioned_uri("people")  # a batch save shows in People
+    html = view_html("people")
+    assert "Needs your answer" in html and "innerHTML" not in html  # the undo line is gone: History in the app has it
 
 
 # ------------------------------------------------------------ 8. stage nudges

@@ -47,7 +47,9 @@ def test_settings_lists_backups_with_counts_and_restores_one(disk_store):
     s.add_candidate(name="Bo After")
     c = local_client(s)
     page = c.get("/settings").text
-    assert "Before a delete" in page and "Restore this backup" in page and first.name in page
+    assert "Before a delete" in page and first.name in page
+    assert re.search(r'action="/settings/backups/restore" data-confirm="Restore the backup from [^"]*\(1 person, 1 job\)', page)
+    assert '<button class="btn small" type="submit">Restore</button>' in page
     listed = backups.list_backups()
     assert listed[0]["name"] == first.name and (listed[0]["people"], listed[0]["jobs"]) == (1, 1)
 

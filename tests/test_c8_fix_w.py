@@ -43,7 +43,7 @@ def test_time_zone_note_links_to_settings(store):
     c = local_client(store)
     for url in ("/interviews", "/interviews?view=week"):
         html = c.get(url).text
-        assert "Times are in" in html and 'href="/settings#time-zone"' in html and "45 minutes" in html
+        assert '<a class="fine" id="iv-zone" href="/settings#time-zone" title="Change time zone">UTC</a>' in html
 
 
 def test_ics_has_sequence_and_last_modified_and_all_upcoming_skips_cancelled_and_finished(store):
@@ -109,7 +109,7 @@ def test_month_count_ignores_cancelled_and_more_links_to_the_day(store):
     m = interviews.month(store, date(2027, 2, 1), today=date(2027, 2, 2))
     assert m["total"] == 5
     html = local_client(store).get("/interviews?month=2027-02").text
-    assert "5 sessions" in html
+    assert "Wednesday February 10, 5 interviews," in html and "Thursday February 11, 0 interviews, 1 cancelled," in html
     assert 'href="/interviews?view=week&amp;week=2027-02-10#day-2027-02-10"' in html
     assert "+2 more" in html
     week = local_client(store).get("/interviews?week=2027-02-10").text
@@ -128,7 +128,9 @@ def test_calendar_markup_is_accessible(store):
     assert 'role="grid"' not in html and "gridcell" not in html and 'role="row"' not in html
     assert re.search(r"week of Feb 8", html)  # the day number link has a real name
     assert re.search(r'class="cal-vh">Upcoming: </span>', html) and 'class="cal-vh">Cancelled: </span>' in html
-    assert "Previous month: </span>January 2027" in html and "Next month: </span>March 2027" in html
+    assert 'href="/interviews?view=month&amp;month=2027-01" rel="prev" aria-label="Previous month"' in html
+    assert 'href="/interviews?view=month&amp;month=2027-03" rel="next" aria-label="Next month"' in html
+    assert '<strong class="cal-label">February 2027</strong>' in html
     jan = local_client(store).get("/interviews?month=2027-01").text
     assert "Dec 28" in jan  # days of neighbouring months carry the month
     assert 'class="cal-nav"' in html

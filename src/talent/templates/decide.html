@@ -1,37 +1,28 @@
 {% extends "base.html" %}
-{% block title %}Decide · {{ job.title }} · Talent Search{% endblock %}
+{% block title %}Finalists · {{ job.title }} · Talent Search{% endblock %}
 {% block bodyclass %}wide{% endblock %}
 {% block body %}
-<div class="sec-head">
-  <div>
-    <h1>{{ job.title }}{% if job.status != 'open' %} <span class="badge">{{ job.status | replace('_', ' ') }}</span>{% endif %}</h1>
-    <p class="sub">{{ job.company or '' }}{% if job.company and job.location %} · {% endif %}{{ job.location or '' }}</p>
-  </div>
-  {% include "_job_tabs.html" %}
-</div>
+{% include "_job_head.html" %}
 
-<section class="panel" id="decide">
-  <div class="sec-head"><h2>{% if people %}Compare {{ people | length }} finalist{{ '' if people | length == 1 else 's' }}{% else %}No finalists yet{% endif %}</h2></div>
-  {% if not people %}
-  <p class="none">Finalists are people still in play who have interviewed for this job or reached a late stage. Log interviews on their profiles, and they show up here.</p>
-  {% else %}
-  <p class="fine">Every interview with who ran it, how it went and what each interviewer said. Add feedback under any interview that has taken place.</p>
+{% if not people %}
+<div class="empty" id="decide"><p>No finalists yet.</p></div>
+{% else %}
+<div class="two-col">
+<div class="main">
+<section id="decide">
+  <h2 class="sr-only">{{ people | length }} finalist{{ '' if people | length == 1 else 's' }}</h2>
   <div class="decide">
   {% for p in people %}
     <article class="finalist" id="c{{ p.candidate_id }}">
       <h3><a href="/candidates/{{ p.candidate_id }}">{{ p.name }}</a></h3>
-      <div class="fine">{{ p.current_title or '' }}{% if p.current_company %} at {{ p.current_company }}{% endif %}</div>
-      <div class="fine"><strong>{{ p.stage }}</strong>{% if p.days_in_process is not none %} · {{ p.days_in_process }} day{{ '' if p.days_in_process == 1 else 's' }} in process{% endif %}</div>
-      {% if p.source %}<div class="fine">Found via {{ p.source }}{% if p.referrer %} (referred by {{ p.referrer }}){% endif %}</div>{% endif %}
-      {% if p.still_to_come %}<div class="fine"><strong>{{ p.name }} has {{ p.still_to_come }} interview{{ '' if p.still_to_come == 1 else 's' }} still to come</strong></div>{% endif %}
+      <p class="fine">{{ p.current_title or '' }}{% if p.current_company %}{{ ', ' if p.current_title }}{{ p.current_company }}{% endif %}{% if p.current_title or p.current_company %} · {% endif %}{{ p.stage }}{% if p.days_in_process is not none %} {{ p.days_in_process }} day{{ '' if p.days_in_process == 1 else 's' }}{% endif %}{% if p.referrer %} · referred by {{ p.referrer }}{% endif %}</p>
       {% if p.tally %}<div class="fine tally">Verdicts: <strong>{{ p.tally }}</strong></div>{% endif %}
       {% if p.open_sessions %}<div class="fine"><span class="badge overdue">Needs outcome</span> {{ p.open_sessions }} session{{ '' if p.open_sessions == 1 else 's' }} with no outcome yet</div>{% endif %}
       {% if p.owed %}<div class="fine">Feedback owed by {{ p.owed | join(', ') }}</div>{% endif %}
-      {% if not p.interviews %}<p class="fine">No interviews logged for this job.</p>{% endif %}
       {% for i in p.interviews %}
       <div class="iv" id="iv-{{ i.interview_id }}">
-        <div><strong>{{ i.name }}</strong>{% if i.interviewer %} <span class="fine">with {{ i.interviewer }}</span>{% endif %}</div>
-        <div class="fine">{{ i.at_local }} · <span class="badge{{ ' overdue' if i.needs_outcome }}">{{ i.outcome }}</span></div>
+        <div class="iv-top"><strong class="small">{{ i.name }}</strong> <span class="badge{{ ' overdue' if i.needs_outcome }}">{{ i.outcome }}</span></div>
+        <div class="fine">{{ i.at_local }}{% if i.interviewer %} · {{ i.interviewer }}{% endif %}</div>
         {% if i.verdicts | length > 1 or (i.verdicts and i.verdicts | selectattr('label') | list) %}
         <div class="fine">{% for v in i.verdicts %}{{ v.name or 'Unnamed' }}: {{ v.label or 'not recorded' }}{{ ' · ' if not loop.last }}{% endfor %}</div>
         {% endif %}
@@ -70,13 +61,13 @@
   {% if more %}
   <p class="fine">Also in late stages: {% for m in more %}{{ m.name }} ({{ m.stage }}){{ ', ' if not loop.last }}{% endfor %}. <a href="/jobs/{{ job.id }}/decide?ids={{ (people | map(attribute='candidate_id') | list + more | map(attribute='candidate_id') | list)[:6] | join(',') }}">Compare them too</a></p>
   {% endif %}
-  {% endif %}
 </section>
+</div>
+<aside class="side">
 
 {% if warn %}
 <section class="panel warn" id="warn">
-  <div class="sec-head"><h2>Before you record this</h2></div>
-  <p class="fine"><strong>Something is still missing:</strong></p>
+  <h2>Still missing</h2>
   <ul>{% for line in warn.lines %}<li>{{ line }}</li>{% endfor %}</ul>
   <form method="post" action="/jobs/{{ job.id }}/decide" class="stack">
     <input type="hidden" name="confirmed" value="1">
@@ -86,37 +77,36 @@
     <input type="hidden" name="note" value="{{ warn.note }}">
     <input type="hidden" name="ids" value="{{ warn.ids }}">
     {% if warn.owed %}<label class="inline-label"><input type="checkbox" name="nudge" value="1" checked> Draft nudges: add a to-do on Today to ask each person who owes feedback</label>{% endif %}
-    <div><button class="btn primary" type="submit">Record anyway</button> <a class="link small" href="/jobs/{{ job.id }}/decide{{ '?ids=' ~ ids if ids }}#decide">Go back and fill it in first</a></div>
+    <div class="actions-inline"><button class="btn primary" type="submit">Record anyway</button> <a class="btn ghost" href="/jobs/{{ job.id }}/decide{{ '?ids=' ~ ids if ids }}#decide">Go back</a></div>
   </form>
 </section>
 {% endif %}
 
-{% if people | length >= 1 %}
 <section class="panel" id="record">
-  <div class="sec-head"><h2>Record the decision</h2></div>
+  <h2>Decision</h2>
   {% if not offer_stage %}
-  <p class="none">This job has no Offer stage. Add one under <a href="/jobs/{{ job.id }}/edit#stages">Edit job</a>, then record the decision here.</p>
+  <p class="fine">This job has no Offer stage. <a href="/jobs/{{ job.id }}/edit#stages">Add one</a></p>
   {% else %}
   <form method="post" action="/jobs/{{ job.id }}/decide" class="stack" data-decide="{{ out_stage }}">
     <input type="hidden" name="ids" value="{{ ids }}">
-    <fieldset>
-      <legend>Who gets the offer? They move to {{ offer_stage }}.</legend>
-      {% for p in people %}<label class="inline-label"><input type="radio" name="offer" value="{{ p.candidate_id }}" data-name="{{ p.name }}"{% if p.open_sessions %} data-open="{{ p.open_sessions }}"{% endif %} required> {{ p.name }}</label>{% endfor %}
-      <label class="inline-label"><input type="radio" name="offer" value="none" data-name="nobody yet" required> No offer yet, another round</label>
+    <fieldset class="plainset">
+      <legend>Offer to</legend>
+      {% for p in people %}<label class="check"><input type="radio" name="offer" value="{{ p.candidate_id }}" data-name="{{ p.name }}"{% if p.open_sessions %} data-open="{{ p.open_sessions }}"{% endif %} required> <span>{{ p.name }}</span></label>{% endfor %}
+      <label class="check"><input type="radio" name="offer" value="none" data-name="nobody yet" required> <span>Nobody yet</span></label>
     </fieldset>
     {% set open_people = people | selectattr('open_sessions') | list %}
-    {% if open_people %}<p class="fine warn" id="open-sessions"><strong>Still open:</strong> {% for p in open_people %}{{ p.name }} has {{ p.open_sessions }} session{{ '' if p.open_sessions == 1 else 's' }} with no outcome{{ '; ' if not loop.last else '.' }}{% endfor %} You can still record the decision.</p>{% endif %}
-    <fieldset>
-      <legend>Pass on. Tick each person to pass on; they move to {{ out_stage }}.</legend>
-      {% for p in people %}<label class="inline-label"><input type="checkbox" name="pass" value="{{ p.candidate_id }}" data-name="{{ p.name }}"{% if p.still_to_come %} data-ahead="{{ p.still_to_come }}"{% endif %}{% if p.open_sessions %} data-open="{{ p.open_sessions }}"{% endif %}> {{ p.name }}{% if p.still_to_come %} <span class="fine">({{ p.still_to_come }} interview{{ '' if p.still_to_come == 1 else 's' }} still to come)</span>{% endif %}</label>{% endfor %}
-      <p class="fine">Nobody is ticked to start. Anyone you don't tick stays where they are. The person who gets the offer is never passed on, even if ticked here.</p>
+    {% if open_people %}<p class="fine warn" id="open-sessions">{% for p in open_people %}{{ p.name }}: {{ p.open_sessions }} session{{ '' if p.open_sessions == 1 else 's' }} with no outcome{{ '. ' if not loop.last else '.' }}{% endfor %}</p>{% endif %}
+    <fieldset class="plainset">
+      <legend>Pass on</legend>
+      {% for p in people %}<label class="check"><input type="checkbox" name="pass" value="{{ p.candidate_id }}" data-name="{{ p.name }}"{% if p.still_to_come %} data-ahead="{{ p.still_to_come }}"{% endif %}{% if p.open_sessions %} data-open="{{ p.open_sessions }}"{% endif %}> <span>{{ p.name }}{% if p.still_to_come %} <span class="fine">· {{ p.still_to_come }} interview{{ '' if p.still_to_come == 1 else 's' }} to come</span>{% endif %}</span></label>{% endfor %}
     </fieldset>
-    <label>Reason for passing <select name="reason">{% for label, _ in move_reasons() %}<option value="{{ label }}"{% if label == pass_label %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-    <label>Note for the offer (optional) <input type="text" name="note" maxlength="500" placeholder="Why, in a line"></label>
-    <button class="btn primary" type="submit">Record decision</button>
-    <p class="fine">One change: Undo under Changes puts everyone back where they were.</p>
+    <label class="field">Reason <select name="reason">{% for label, _ in move_reasons() %}<option value="{{ label }}"{% if label == pass_label %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label class="field">Note <input type="text" name="note" maxlength="500" placeholder="Optional"></label>
+    <div><button class="btn primary" type="submit">Record decision</button></div>
   </form>
   {% endif %}
 </section>
+</aside>
+</div>
 {% endif %}
 {% endblock %}

@@ -92,7 +92,9 @@ def test_board_columns_are_regions_with_lists_and_a_hint(store):
     assert re.search(r'<section class="col o-open" data-stage="Sourced" aria-labelledby="stage-1">', html)
     assert '<h3 id="stage-1"><span>Sourced</span><span class="sr-only">, </span><span class="muted">1</span></h3>' in html
     assert 'role="list" aria-label="People in Sourced"' in html and 'class="pc" role="listitem"' in html
-    assert "use the Stage menu on their card" in html
+    # the keyboard way to move someone is the card's ⋯ menu (the old "use the Stage menu" hint was cut)
+    assert '<summary class="btn icon small ghost" aria-label="Move or submit Ana Ruiz">⋯</summary>' in html
+    assert '<button type="submit" name="stage" value="Contacted">Contacted</button>' in html
     assert '<h2 class="sr-only">Pipeline by stage</h2>' in html
 
 
@@ -120,7 +122,9 @@ def test_job_table_has_a_caption_and_column_scopes(store):
 def test_today_has_a_hidden_h1_and_one_search_status_line(store):
     _seed(store)
     html = local_client(store).get("/").text
-    assert '<h1 class="sr-only">Today</h1>' in html
+    # the Today redesign shows its h1 (with the to-do count) instead of a hidden one
+    assert re.search(r'<h1>Today <span class="muted">\d+ to dos?</span></h1>', html)
+    assert _headings(html).count(1) == 1
     assert '<p class="sr-only" id="results-status" role="status"></p>' in html
     assert '<section id="results" aria-live' not in html
 
@@ -161,11 +165,12 @@ def test_candidates_table_caption_scope_and_sort(store):
     c = local_client(store)
     html = c.get("/candidates?sort=name&dir=asc").text
     assert '<caption class="sr-only">Candidates, sorted by name, ascending</caption>' in html
-    assert html.count('<th scope="col"') == 12  # nine before, the tick-a-person column (cycle 10 W3), Job and Stage (cycle 11 X)
+    # the redesign keeps nine: tick, Label color, Name, Title, Company, Location, Stage (job under it), Last contacted, Skills
+    assert html.count('<th scope="col"') == 9
     assert re.search(r'<th scope="col" aria-sort="ascending"><a [^>]*>Name <span aria-hidden="true">▲</span></a></th>', html)
     assert html.count("aria-sort=") == 1
-    html = c.get("/candidates?sort=updated&dir=desc").text
-    assert re.search(r'<th scope="col" aria-sort="descending"><a [^>]*>Updated ', html)
+    html = c.get("/candidates?sort=contacted&dir=desc").text
+    assert re.search(r'<th scope="col" aria-sort="descending"><a [^>]*>Last contacted ', html)
     html = c.get("/candidates?q=ana").text
     assert "best match first" in html and "aria-sort=" not in html
     assert 'role="group" aria-label="Filters that are on"' in c.get("/candidates?q=ana&tag=python").text
@@ -184,7 +189,8 @@ def test_interview_forms_on_a_person_page_name_their_session(store):
     assert 'aria-label="Feedback on Onsite: system design"' in html
     assert 'aria-label="Next session after Onsite: system design"' in html
     # only the new-entry form's own Interviewer box keeps the short name; every per-session box names its session
-    assert html.count('aria-label="Interviewer (names separated by commas) for a new interview"') == 1
+    new_form = html.split('id="iv-form"')[1].split("</form>")[0]
+    assert new_form.count('name="interviewer"') == 1 and "Interviewers <input" in new_form  # labelled by its visible label
     assert 'aria-label="Session name"' not in html
 
 

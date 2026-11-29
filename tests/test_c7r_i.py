@@ -88,7 +88,7 @@ def test_enroll_from_today_means_nobody_is_overdue_and_first_message_still_works
     job, (ana, bo) = job_with(store, ["Ana Ruiz", "Bo Li"], sent_days_ago=9)
     sequence_since(store, job["id"], days_ago=2)
     c = local_client(store)
-    assert "Start counting from today" in c.get(f"/jobs/{job['id']}").text
+    assert "Count from today" in c.get(f"/jobs/{job['id']}/outreach").text
     assert "counts from today" in flash_of(c.post(f"/jobs/{job['id']}/sequence/enroll", follow_redirects=False))
     assert outreach.due(store) == []
     ahead = outreach.due(store, days_ahead=30)
@@ -126,7 +126,9 @@ def test_outreach_tab_sorts_due_first_and_filters(store):
     only = outreach.table(store, job["id"], only="replied")
     assert [r["name"] for r in only["people"]] == ["Cy Park"] and only["totals"]["contacted"] == 4
     page = local_client(store).get(f"/jobs/{job['id']}/outreach?status=replied").text
-    assert "Cy Park" in page and "Bo Li" not in page and "Replied</strong> (1)" in page
+    table = page.split('<table', 1)[1]  # the header's copy text names everyone in the job
+    assert "Cy Park" in table and "Bo Li" not in table
+    assert 'class="on" aria-current="page">Replied 1</a>' in page
 
 
 # 6. client desk

@@ -1,34 +1,26 @@
 {% extends "base.html" %}
 {% block title %}Companies · Talent Search{% endblock %}
 {% block body %}
-<div class="sec-head"><h1>Companies</h1></div>
+<div class="page-head"><h1>Companies{% if rows %} <span class="muted">{{ rows | length }}</span>{% endif %}</h1></div>
 {% if rows %}
-<div class="table-wrap"><table class="dense companies-table">
-  <thead><tr><th scope="col">Company</th><th scope="col">People there now</th><th scope="col">Worked there before</th><th scope="col">Open jobs</th></tr></thead>
+<div class="toolbar">
+  <input class="grow" type="search" placeholder="Find a company" aria-label="Find a company" data-filter-rows="companies-table" autocomplete="off">
+</div>
+<div class="table-wrap"><table class="dense companies-table" id="companies-table">
+  <thead><tr>
+    {% for key, label in [('company', 'Company'), ('now', 'Work there now'), ('before', 'Worked there'), ('jobs', 'Open jobs')] %}
+    <th scope="col" class="{{ 'sorted' if sort == key }}"{% if sort == key %} aria-sort="{{ 'ascending' if key == 'company' else 'descending' }}"{% endif %}><a href="/companies?sort={{ key }}">{{ label }}{% if sort == key %} {{ '▴' if key == 'company' else '▾' }}{% endif %}</a></th>
+    {% endfor %}
+  </tr></thead>
   <tbody>{% for r in rows %}
   <tr>
     <td><a href="{{ r.href }}">{{ r.company }}</a></td>
-    <td>{{ r.now }}</td>
-    <td>{{ r.before }}</td>
-    <td>{% if r.open_jobs %}{{ r.open_jobs }}{% else %}<span class="muted">none</span>{% endif %}</td>
+    <td>{% if r.now %}{{ r.now }}{% endif %}</td>
+    <td>{% if r.before %}{{ r.before }}{% endif %}</td>
+    <td>{% if r.open_jobs %}<a href="/jobs?status=open">{{ r.open_jobs }}</a>{% endif %}</td>
   </tr>{% endfor %}</tbody>
 </table></div>
 {% else %}
-<p class="none">No companies yet. They appear as you save people and jobs.</p>
-{% endif %}
-{% if rollup or held %}
-<section class="panel rollup" id="client-status">
-  <div class="sec-head"><h2>{{ ('Where each team stands' if inhouse() else 'Where each client stands') if rollup | length > 1 else 'Status update' }}</h2>
-    <span class="copy-status"><button type="button" class="btn small" data-copy-text="{{ digest_text }}" data-copy-note="next" data-copy-msg="Copied. Paste it into an email or chat.">Copy status for all open jobs</button><span class="fine" role="status"></span></span></div>
-  {% if rollup | length > 1 %}
-  <table class="dense">
-    <thead><tr><th>{{ 'Hiring manager' if by_manager else 'Company' }}</th><th>Open jobs</th><th>In process</th><th>Openings filled</th><th></th></tr></thead>
-    <tbody>{% for r in rollup %}
-    <tr><td>{{ r.label or ('Jobs without a hiring manager' if by_manager else 'Jobs without a client') }}</td><td>{{ r.jobs | length }}</td><td>{{ r.active }}</td><td>{% if r.unset %}{{ r.hired_all }} hired, openings not set yet{% elif r.hired is defined and r.hired > r.openings %}{{ r.hired }} for {{ r.openings }} <span class="badge overdue">over by {{ r.hired - r.openings }}</span>{% else %}{{ [r.filled, r.openings] | min }} of {{ r.openings }}{% endif %}</td>
-      <td>{% for c in companies if c.label == r.label %}<span class="copy-status"><button type="button" class="btn small" data-copy-text="{{ c.text }}" data-copy-note="next" data-copy-msg="Copied.">Copy status for {{ r.label }}</button><span class="fine" role="status"></span></span>{% endfor %}</td></tr>
-    {% endfor %}</tbody>
-  </table>
-  {% endif %}
-</section>
+<div class="empty"><p>No companies yet.</p></div>
 {% endif %}
 {% endblock %}

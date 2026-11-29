@@ -146,7 +146,7 @@ def test_connect_button_says_it_restarts_claude(store, monkeypatch):
     monkeypatch.setattr(integrations, "restart_supported", lambda platform=None: True)
     monkeypatch.setattr(integrations, "app_running", lambda app="claude": True)
     page = local_client(store).get("/connect").text
-    assert "Connect Claude (restarts Claude)" in page and "Save anything you're typing in Claude first." in page
+    assert "Connect Claude (restarts Claude)" in page and "Restarts Claude. Save what you're typing first." in page
 
 
 # ------------------------------------------------------------------ Add skills
@@ -178,10 +178,12 @@ def test_add_skills_keeps_files_the_person_edited(store, env):
 # ------------------------------------------------------------------ the page
 def test_page_order_connect_then_skills_then_try_asking_then_other_apps(store):
     page = local_client(store).get("/connect").text
-    order = [page.index(x) for x in ('id="step-connect"', 'id="claude-panel"', 'id="skills-panel"',
-                                     'id="try-asking"', 'id="other-apps"', 'id="by-hand"')]
+    # the redesign: Claude Desktop and Codex, then "Then try asking", then "Other apps" (which now holds the
+    # Skills panel too), then "Details for technical users"
+    order = [page.index(x) for x in ('id="claude-panel"', 'id="try-asking"', 'id="other-apps"',
+                                     'id="skills-panel"', 'id="by-hand"')]
     assert order == sorted(order)
-    assert "Other apps (Claude Code, LM Studio, Cursor...)" in page
+    assert "<summary>Other apps: Claude Code, LM Studio, Cursor</summary>" in page
     for hook in ("claude-panel", "codex-panel", "claude-code-panel", "lmstudio-panel", "skills-panel",
                  "install-skills-btn", "where-cards-show", "skill-list", "by-hand"):
         assert f'id="{hook}"' in page, hook
@@ -193,7 +195,7 @@ def test_claude_and_codex_sit_side_by_side_above_skills_whatever_is_installed(st
     root = tmp_path / "apps"
     for installed in (True, False):
         page = local_client(store).get("/connect").text
-        grid = page.split('id="chooser"', 1)[1].split('id="skills-panel"', 1)[0]
+        grid = page.split('id="chooser"', 1)[1].split('id="try-asking"', 1)[0]
         assert page.count('<div class="connect-grid" id="chooser">') == 1
         assert grid.index('id="claude-panel"') < grid.index('id="codex-panel"')
         assert "<h2>Codex and ChatGPT</h2>" in grid

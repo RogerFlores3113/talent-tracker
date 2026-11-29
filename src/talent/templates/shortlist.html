@@ -1,33 +1,27 @@
 {% extends "base.html" %}
+{% from "_macros.html" import recipe_buttons %}
 {% block title %}Shortlist · {{ job.title }} · Talent Search{% endblock %}
 {% block bodyclass %}wide{% endblock %}
 {% block body %}
-<div class="sec-head">
-  <div>
-    <h1>{{ job.title }}{% if job.status != 'open' %} <span class="badge">{{ job.status | replace('_', ' ') }}</span>{% endif %}</h1>
-    <p class="sub">{{ job.company or '' }}{% if job.company and job.location %} · {% endif %}{{ job.location or '' }}</p>
-  </div>
-  {% include "_job_tabs.html" %}
-</div>
+{% include "_job_head.html" %}
 
-<section class="panel shortlist" id="shortlist">
-  <div class="sec-head">
-    <h2>{{ counts.proposed }} waiting for you{% if counts.kept or counts.passed %} <span class="fine">· {{ counts.kept }} kept · {{ counts.passed }} passed on</span>{% endif %}</h2>
-    {% if rows %}
-    <div class="actions-inline">
-      <form method="post" action="/jobs/{{ job.id }}/shortlist/keep-all" class="inline" data-confirm="Keep all {{ rows | length }} and add them to {{ '{stage}' if keep_stages | length > 1 else first_stage }}? People who share a name with someone saved wait for your choice.">
-        {% if keep_stages | length > 1 %}<select name="stage" aria-label="Keep into">{% for s in keep_stages %}<option value="{{ s }}">Into {{ s }}</option>{% endfor %}</select>{% endif %}
-        <button class="btn small primary" type="submit">Keep all ({{ rows | length }})</button></form>
-      <form method="post" action="/jobs/{{ job.id }}/shortlist/pass-all" class="inline" data-confirm="Pass on all {{ rows | length }}? They won't be proposed for this job again.">
-        <input type="text" name="reason" maxlength="300" placeholder="Reason (optional)" aria-label="Reason for passing on everyone">
-        <button class="btn small" type="submit">Pass all</button></form>
-    </div>
-    {% endif %}
-  </div>
-  <p class="fine">Your AI app puts people it researched here instead of saving them. Keep saves them (or links the person you already have) and adds them to {{ first_stage }}. Pass sets them aside, and your AI app won't propose them for this job again. Only you can keep or pass.</p>
+<section class="shortlist" id="shortlist">
   {% if not rows %}
-  <p class="none">Nobody is waiting. Ask your AI app to source people for this job, and they show up here.</p>
-  {% endif %}
+  <div class="empty">
+    <p>Nobody is waiting for you.</p>
+    {{ recipe_buttons(prompt, "Find people with AI") }}
+  </div>
+  {% else %}
+  <div class="toolbar">
+    <form method="post" action="/jobs/{{ job.id }}/shortlist/keep-all" class="toolbar keep-all" data-confirm="Keep all {{ rows | length }} and add them to {{ '{stage}' if keep_stages | length > 1 else first_stage }}? People who share a name with someone saved wait for your choice.">
+      <button class="btn primary" type="submit">Keep all {{ rows | length }}</button>
+      {% if keep_stages | length > 1 %}<label class="inline-label">into <select name="stage" aria-label="Keep into">{% for s in keep_stages %}<option value="{{ s }}">{{ s }}</option>{% endfor %}</select></label>{% endif %}
+    </form>
+    <form method="post" action="/jobs/{{ job.id }}/shortlist/pass-all" class="toolbar end" data-confirm="Pass on all {{ rows | length }}? They won't be proposed for this job again.">
+      <input type="text" name="reason" maxlength="300" placeholder="Reason (optional)" aria-label="Reason for passing on everyone">
+      <button class="btn ghost" type="submit">Pass on all</button>
+    </form>
+  </div>
   <ul class="prospects">
   {% for p in rows %}
     <li class="prospect" id="p{{ p.id }}">
@@ -36,7 +30,7 @@
         <span class="muted">{{ p.title or '' }}{% if p.company %} at {{ p.company }}{% endif %}{% if p.location %} · {{ p.location }}{% endif %}</span>
         {% if p.linkedin_url %}<a href="{{ p.linkedin_url }}" target="_blank" rel="noopener noreferrer">{{ p.linkedin_url | profile_label }}<span class="sr-only"> (opens in a new tab)</span></a>{% endif %}
         {% if p.fit %}<div class="fit">{{ p.fit }}</div>{% endif %}
-        {% if p.tags %}<div class="fine">Skills: {{ p.tags | join(', ') }}</div>{% endif %}
+        {% if p.tags %}<div class="fine">{{ p.tags | join(', ') }}</div>{% endif %}
         {% for line in p.check_lines %}<div class="fine check">{% if line.startswith('Passed on for ') %}<strong>{{ line }}</strong>{% else %}{{ line }}{% endif %}</div>{% endfor %}
         {% if p.about or p.work_history %}<details class="fine prospect-more"><summary>About and work history</summary>
           {% if p.about %}<p>{{ p.about }}</p>{% endif %}
@@ -49,27 +43,28 @@
         {% if same and not (p.checks or {}).get('saved') %}
           {% for m in same %}
           <form method="post" action="/jobs/{{ job.id }}/shortlist/{{ p.id }}/keep" class="inline"><input type="hidden" name="link_id" value="{{ m.id }}">
-            <button class="btn small{{ ' primary' if choose == p.id }}" type="submit">Same as {{ m.name }}{% if m.current_company %}, {{ m.current_company }}{% elif m.current_title %}, {{ m.current_title }}{% endif %}</button></form>
+            <button class="btn small" type="submit">Same as {{ m.name }}{% if m.current_company %}, {{ m.current_company }}{% elif m.current_title %}, {{ m.current_title }}{% endif %}</button></form>
           {% endfor %}
           <form method="post" action="/jobs/{{ job.id }}/shortlist/{{ p.id }}/keep" class="inline"><input type="hidden" name="as_new" value="1">
             <button class="btn small" type="submit">Someone new</button></form>
         {% else %}
           <form method="post" action="/jobs/{{ job.id }}/shortlist/{{ p.id }}/keep" class="inline">
-            <button class="btn small primary" type="submit">Keep</button></form>
+            <button class="btn small" type="submit">Keep</button></form>
           {% if keep_stages | length > 1 %}<form method="post" action="/jobs/{{ job.id }}/shortlist/{{ p.id }}/keep" class="inline"><input type="hidden" name="stage" value="{{ keep_stages[1] }}">
             <button class="link small" type="submit" title="You already messaged them">Keep in {{ keep_stages[1] }}</button></form>{% endif %}
         {% endif %}
         <form method="post" action="/jobs/{{ job.id }}/shortlist/{{ p.id }}/pass" class="inline pass-form">
           <input type="text" name="reason" maxlength="300" placeholder="Reason (optional)" aria-label="Reason for passing on {{ p.name }}">
-          <button class="btn small" type="submit">Pass</button></form>
+          <button class="btn small ghost" type="submit">Pass</button></form>
       </div>
     </li>
   {% endfor %}
   </ul>
+  {% endif %}
 </section>
 
 {% if kept %}
-<details class="panel"><summary>Kept ({{ kept | length }})</summary>
+<details class="panel"><summary>Kept {{ kept | length }}</summary>
   <ul class="prospects done">{% for p in kept %}
     <li>{% if p.candidate_id %}<a href="/candidates/{{ p.candidate_id }}">{{ p.name }}</a>{% else %}{{ p.name }}{% endif %}{% if p.stage %} <span class="muted">· {{ p.stage }}</span>{% endif %} <span class="fine">kept {{ p.decided_at | ago }}</span>
       {% if p.thin %}<a class="small" href="/candidates/{{ p.candidate_id }}#refresh">Refresh with AI</a>{% endif %}</li>
@@ -77,8 +72,7 @@
 </details>
 {% endif %}
 {% if passed %}
-<details class="panel"><summary>Passed on ({{ passed | length }})</summary>
-  <p class="fine">Your AI app sees these and won't propose them for this job again.</p>
+<details class="panel"><summary>Passed on {{ passed | length }}</summary>
   <ul class="prospects done">{% for p in passed %}
     <li>{{ p.name }}{% if p.pass_reason %} <span class="muted">· {{ p.pass_reason }}</span>{% endif %} <span class="fine">{{ p.decided_at | ago }}</span>
       <form method="post" action="/jobs/{{ job.id }}/shortlist/{{ p.id }}/put-back" class="inline"><button class="link small" type="submit">Put back</button></form></li>

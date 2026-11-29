@@ -198,15 +198,16 @@ def test_interview_form_defaults_to_the_one_job(store):
     arjun = store.add_candidate(name="Arjun Rao")
     store.add_to_pipeline(arjun["id"], job["id"], "Screening")
     html = _form(store, arjun)
-    assert f'<option value="{job["id"]}" selected>' in html
-    assert "No job (won't show in any job's updates)" in html
+    # One job: no menu to get wrong, the job goes with the entry (docs/STYLE.md: show only what's needed)
+    assert f'<input type="hidden" name="job_id" value="{job["id"]}">' in html
+    assert 'aria-label="Job for this interview"' not in html
 
 
 def test_interview_form_makes_you_pick_when_in_several_jobs(store):
     j1, j2, arjun = _arjun(store)
     html = _form(store, arjun)
-    assert "Pick a job (needed for an interview)" in html and 'value="" selected' in html
-    assert "No job (won't show in any job's updates)" in html
+    assert 'aria-label="Job for this interview"' in html and ">Pick a job</option>" in html and 'value="" selected' in html
+    assert '<option value="none">No job</option>' in html
     c = local_client(store)
     data = {"kind": "interview", "body": "Onsite: coding", "at": "2030-01-10T10:00", "job_id": ""}
     c.post(f"/candidates/{arjun['id']}/log", data=data)

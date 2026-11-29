@@ -22,7 +22,7 @@
 </form>{{ zone_list() }}{% endif %}{% endset %}
 {{ tz_block }}
 {% if qp.get('sample') %}<p class="flash">Sample data loaded. Try searching for “rust” or open the Jobs tab. You can remove it any time.</p>{% endif %}
-{% if total_all or jobs or searching %}
+{% if searching %}
 <h1 class="sr-only">Today</h1>
 {% endif %}
 <p class="sr-only" id="results-status" role="status"></p>

@@ -48,9 +48,9 @@ def test_copy_steps_from_another_job(store):
              {"label": "Last", "day": 9, "text": "Last note"}]
     outreach.save_sequence(store, a["id"], steps)
     c = local_client(store)
-    page = c.get(f"/jobs/{b['id']}").text
-    assert "Copy steps from another job" in page and "ML Engineer, Northwind (3 steps)" in page
-    assert "Copy steps" not in c.get(f"/jobs/{a['id']}").text  # nothing else to copy from
+    page = c.get(f"/jobs/{b['id']}/outreach").text
+    assert "Copy steps</button>" in page and "ML Engineer, Northwind (3 steps)" in page
+    assert "Copy steps" not in c.get(f"/jobs/{a['id']}/outreach").text  # nothing else to copy from
     r = c.post(f"/jobs/{b['id']}/sequence/copy", data={"from_job_id": str(a["id"])}, follow_redirects=False)
     assert flash_of(r).startswith("Copied 3 steps from ML Engineer.")
     got = outreach.sequence(store, b["id"])["steps"]
@@ -59,13 +59,13 @@ def test_copy_steps_from_another_job(store):
         "Hi Dev, Data Engineer at Ledgerline?"
     assert outreach.sequence(store, a["id"])["steps"] == got  # the source is unchanged
     # Replacing steps it already has asks first; bad picks say why.
-    assert "Replace this job's steps" in c.get(f"/jobs/{b['id']}").text
+    assert "Replace this job's steps" in c.get(f"/jobs/{b['id']}/outreach").text
     r = c.post(f"/jobs/{b['id']}/sequence/copy", data={"from_job_id": str(b["id"])}, follow_redirects=False)
     assert "another job" in flash_of(r, "flash_error")
     empty = store.add_job("Recruiter")
     r = c.post(f"/jobs/{b['id']}/sequence/copy", data={"from_job_id": str(empty["id"])}, follow_redirects=False)
     assert "no follow-up steps" in flash_of(r, "flash_error")
-    page = c.get(f"/jobs/{b['id']}").text
+    page = c.get(f"/jobs/{b['id']}/outreach").text
     assert "—" not in page and "–" not in page
 
 
@@ -108,8 +108,9 @@ def test_they_replied_in_the_app_points_to_the_move(store):
     r = c.post(f"/jobs/{job['id']}/followups/{maya['id']}/replied", follow_redirects=False)
     assert "Move to Screening is on Today" in flash_of(r)
     assert stage_of(store, maya["id"], job["id"]) == "Contacted"
-    jp = c.get(f"/jobs/{job['id']}").text
-    assert "replied" in jp and 'name="stage" value="Screening"' in jp and "Move to Screening" in jp
+    today = c.get("/").text
+    assert "Maya Okafor replied. Move them to Screening?" in today
+    assert 'name="stage" value="Screening"><button class="btn small" type="submit">Move to Screening</button>' in today
     # From the candidate page too.
     bo = store.add_candidate(name="Bo Li")
     store.add_to_pipeline(bo["id"], job["id"])
@@ -127,11 +128,11 @@ def test_keep_all_confirm_names_the_stage_and_counts(store):
          "linkedin_url": f"https://www.linkedin.com/in/{n.lower().replace(' ', '-')}/"}
         for n in ("Ana Ruiz", "Bo Li", "Cy Park")])
     page = local_client(store).get(f"/jobs/{job['id']}/shortlist").text
-    assert 'data-confirm="Keep all 3 and add them to {stage}?' in page and "Keep all (3)" in page
+    assert 'data-confirm="Keep all 3 and add them to {stage}?' in page and "Keep all 3</button>" in page
     js = (Path(web.__file__).parent / "static" / "app.js").read_text()
     assert 'split("{stage}")' in js and "select[name=stage]" in js
     html = view_html("shortlist")
-    assert '"Keep all ("+n+")"' in html and "keep-all" in html and 'replied:"Replied"' in view_html("today")
+    assert '"Keep all "+n' in html and "keep-all" in html and 'replied:"Replied"' in view_html("today")
 
 
 def test_keep_prospects_grammar_one_needs_your_choice(store):

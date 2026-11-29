@@ -207,7 +207,8 @@ def test_log_form_error_is_an_alert_and_keeps_what_was_typed(store):
     assert "autofocus" in html.split('id="log-error"')[0][-80:] + err
     assert "aria-live" not in html.split('id="log-error"')[0][-200:]
     assert 'value="Onsite: coding"' in html and 'value="2030-01-10T10:00"' in html
-    assert '<option value="interview" selected>' in html and 'value="America/Chicago"' in html
+    iv_form = html.split('id="iv-form"')[1].split("</form>")[0]  # the interview form comes back open, as it was sent
+    assert not iv_form.startswith(" hidden") and 'name="kind" value="interview"' in iv_form
     assert not [t for t in store.timeline(arjun["id"]) if t["kind"] == "interview"]
 
 

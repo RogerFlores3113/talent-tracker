@@ -138,18 +138,23 @@ def test_status_text_leaves_out_rejected_and_names_who_is_in(store):
                         ("Sourced", "Sam Cold")):
         c = store.add_candidate(name=name)
         store.add_to_pipeline(c["id"], job["id"], stage)
-    html = local_client(store).get(f"/jobs/{job['id']}").text
-    text = html.split('<pre class="code status-text">', 1)[1].split("</pre>", 1)[0]
+    c = local_client(store)
+
+    def copy_text():  # the job header's Copy client update button carries the update's text
+        html = c.get(f"/jobs/{job['id']}").text
+        return re.search(r'data-copy-text="([^"]*)"[^>]*>Copy client update<', html).group(1)
+
+    text = copy_text()
     assert "Ana Ruiz" in text
     for gone in ("Sofia", "Wes Gone", "Sam Cold"):
         assert gone not in text
-    assert "Names that will be sent (1): Ana Ruiz." in html
+    # the "Client update leaves out" checkboxes are on Edit job; out stages and Sourced start ticked
+    edit = c.get(f"/jobs/{job['id']}/edit").text.split('id="omit"', 1)[1].split("</section>", 1)[0]
     for stage in ("Rejected", "Withdrawn", "Sourced"):
-        assert f'value="{stage}" checked' in html
+        assert re.search(rf'value="{stage}" data-autosubmit checked', edit), stage
     # their own choice wins once saved
-    local_client(store).post(f"/jobs/{job['id']}/omit", data={})
-    html = local_client(store).get(f"/jobs/{job['id']}").text
-    assert "Sofia Example" in html.split('id="status-names"', 1)[1]
+    c.post(f"/jobs/{job['id']}/omit", data={})
+    assert "Sofia Example" in copy_text()
 
 
 # ------------------------------------------------------------------ 4. files

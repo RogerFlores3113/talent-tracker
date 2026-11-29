@@ -268,9 +268,10 @@ def test_cautious_mode_is_off_by_default_and_a_settings_toggle(store):
     assert not review.cautious(store)
     c = local_client(store)
     page = c.get("/settings").text
-    assert 'id="cautious"' in page and 'name="ai_cautious"' in page and "Off by default." in page
+    assert 'id="cautious"' in page and 'name="ai_cautious"' in page and "Ask before big changes" in page
+    assert "checked" not in page.split('name="ai_cautious"')[1].split(">")[0]  # off by default
     _cautious(store)
-    assert "checked" in c.get("/settings").text.split('name="ai_cautious"')[1][:40]
+    assert "checked" in c.get("/settings").text.split('name="ai_cautious"')[1].split(">")[0]
     c.post("/settings/cautious", data={})
     assert not review.cautious(store)
 

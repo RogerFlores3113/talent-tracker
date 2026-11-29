@@ -1,4 +1,5 @@
-/* People view: search results, one candidate, or a saved candidate. Cards, a carousel to flip through, and a table. */
+/* People view: search results (one card at a time with the initials strip, or a table), one candidate, a save
+   (one person or a batch), and saved searches (Run shows the people here). */
 const FIELD={current_title:"title",current_company:"company",linkedin_url:"LinkedIn",tags:"skills",work_history:"work history",last_contacted_at:"last contacted"};
 function savedText(s){if(s==null||s===false)return null;if(typeof s==="string")return s;
  const changed=s.changed||s.fields||s.updated||[];
@@ -30,8 +31,8 @@ function oneToCard(c){const origin=appOrigin(c.app_url);const out=Object.assign(
 function renderOne(c){
  const saved=savedText(c.saved_status);
  const wrap=el("div",{});
- wrap.append(header({title:saved?"Candidate: "+saved:"Candidate",appUrl:c.app_url,appLabel:"Open in Talent Search"}));
- wrap.append(personCard(oneToCard(c),{saved:saved,headingLevel:2}));
+ wrap.append(header({title:"Candidate",count:saved||null,appUrl:c.app_url,appLabel:"Open in Talent Search"}));
+ wrap.append(personCard(oneToCard(c),{headingLevel:2,color:0}));
  return wrap}
 
 /* lists */
@@ -64,8 +65,7 @@ function leadLines(d){
  const out=[];const exact=d.exact_total!=null?d.exact_total:d.total;
  if(d.corrected&&d.suggestion)out.push(el("p",{class:"small"},"Showing results for ",el("b",{},d.suggestion)));
  if(d.no_one_named)out.push(el("div",{class:"card small"},"No one named ",el("b",{},d.no_one_named)," is saved."+(d.results.length?" These people share some of the words, under other names.":"")));
- const head=d.closest?"No exact matches. Closest matches:":d.exact?"Exact match":exact+(exact===1?" match":" matches");
- out.push(el("p",{class:"small muted",style:"margin:0 0 6px"},head+(d.limit_capped?" Showing "+(d.page_size||100)+" at a time.":"")));
+ if(d.closest)out.push(el("p",{class:"m",style:"margin:0 0 var(--space-2)"},"No exact matches. Closest matches:"));
  return out}
 function countLine(){const n=S.people.length,t=Math.max(S.total,n);return t>n?n+" of "+t+" people":(t===1?"1 person":t+" people")}
 function active(){return S.people[S.idx]}
@@ -91,72 +91,66 @@ function sendSelection(){refreshXl();tellState()}
 function distinct(p){const same=S.people.filter(x=>x.name===p.name).length>1;if(!same)return p.name;
  const extra=role(p.current_title,p.current_company)||p.email||("id "+p.id);return p.name+" ("+extra+")"}
 
-/* card mode */
-function viewTitle(){const d=S.d||{};return d.saved_search?"Saved search: "+d.saved_search:d.query?"Search: "+d.query:"Candidates"}
+/* card mode: one person at a time; \u2190 and \u2192 (and the arrow keys) flip, the initials strip jumps */
+function viewTitle(){const d=S.d||{};return d.saved_search?d.saved_search:d.query?"\u201c"+d.query+"\u201d":"Candidates"}
+function tableBtn(on){return el("button",{class:"btn icon",type:"button","aria-label":on?"Show as cards":"Show as table","aria-pressed":on?"true":"false",title:on?"Show as cards":"Show as table",
+ onclick:()=>{if(on){S.fromTable=false;setView("card")}else setView("table")}},"\u25a6")}
 function cardMode(d){
  const wrap=el("div",{});
- wrap.append(header({title:viewTitle(),count:countLine(),appUrl:d.app_url,appLabel:"Open in Talent Search",fullscreen:S.people.length>0}));
+ const many=S.people.length>1;
+ const prev=el("button",{class:"btn icon",type:"button","aria-label":"Previous person",title:"Previous person"},"\u2190");
+ const next=el("button",{class:"btn icon",type:"button","aria-label":"Next person",title:"Next person"},"\u2192");
+ const t=Math.max(S.total,S.people.length);
+ const head=header({title:viewTitle()+" \u00b7 "+(t===1?"1 person":t+" people"),count:many?(S.idx+1)+" of "+S.people.length:null,icons:many?[prev,next,tableBtn(false)]:[],appUrl:d.app_url,appLabel:"Open in Talent Search",fullscreen:false});
+ const counter=head.querySelector(".count");
+ wrap.append(head);
  for(const n of leadLines(d))wrap.append(n);
- if(!S.people.length){wrap.append(emptyState("No saved candidates match. Try fewer or different words."));return wrap}
+ if(!S.people.length){wrap.append(emptyState("No saved candidates match."));return wrap}
  const pickBar=hlBarNode(S,(n,ti,from)=>cardPick(n,ti,from),()=>{S.hl=[];onPicked();draw(false);announce("Highlights cleared. The usual order is back.");const h2=document.querySelector("h2.name");if(h2)h2.focus({preventScroll:true})},()=>S.base);
  pickBar.draw();wrap.append(pickBar.node);
  const cardPick=(name,isTitle,from)=>{const r=hlApply(S,name,isTitle,S.people);announce(r.text);if(!r.ok)return;onPicked();draw(false);
   const k=hlKey(name,isTitle);const root=document.getElementById("main");
   if(r.added){const b=root.querySelector('.hlbar button[data-skill="'+CSS.escape(k)+'"]');if(b)b.focus({preventScroll:true})}
   else{const nb=root.querySelector(".hlbar button.removable")||root.querySelector("h2.name");if(nb)nb.focus({preventScroll:true})}};
- const many=S.people.length>1;
  const region=el("section",{class:"carousel",tabindex:many?"0":null,role:many?"region":null,"aria-roledescription":many?"carousel":null,"aria-label":many?"Candidates":null});
- const hint=el("p",{class:"keyhint"},"Click here, then use the arrow keys");hint.hidden=S.keyUsed||!many;
- const usedKeys=()=>{if(!S.keyUsed){S.keyUsed=true;hint.hidden=true}};
  const slideBox=el("div",{});
- const counter=el("span",{class:"count","aria-hidden":"true"});
- const prev=el("button",{class:"btn navbtn",type:"button","aria-label":"Previous candidate"},"‹");
- const next=el("button",{class:"btn navbtn",type:"button","aria-label":"Next candidate"},"›");
- const pick=el("input",{type:"checkbox",class:"pickone"});const pickLab=el("label",{class:"pick"},pick,el("span",{},"Select"));
- const strip=el("ul",{class:"strip","aria-label":"Jump to a candidate"});
- const stripBtns=S.people.map((p,i)=>{const b=el("button",{type:"button","aria-label":distinct(p),title:distinct(p),tabindex:i===S.idx?"0":"-1",onclick:()=>go(i,false)},avatar(p,true));strip.append(el("li",{},b));return b});
+ const strip=el("div",{class:"strip",role:"tablist","aria-label":"People"});
+ const stripBtns=S.people.map((p,i)=>{const b=el("button",{type:"button",role:"tab","aria-label":distinct(p),title:distinct(p),tabindex:i===S.idx?"0":"-1",onclick:()=>go(i)},ini(p,i));strip.append(b);return b});
  strip.addEventListener("keydown",e=>{const i=stripBtns.indexOf(document.activeElement);if(i<0)return;
   const to=e.key==="ArrowRight"?i+1:e.key==="ArrowLeft"?i-1:e.key==="Home"?0:e.key==="End"?stripBtns.length-1:null;
-  if(to==null||to<0||to>=stripBtns.length)return;e.preventDefault();e.stopPropagation();go(to,false);stripBtns[to].focus()});
- function showSlide(){const p=active();const c=mergedCard(p);
-  const card=personCard(c,{headingLevel:2,hl:S,onSkill:cardPick});
-  if(!PCARDS[p.id]&&canCall())card.append(el("span",{class:"skel","aria-hidden":"true"}));
-  slideBox.replaceChildren(el("div",{role:many?"group":null,"aria-roledescription":many?"slide":null,"aria-label":many?(S.idx+1)+" of "+S.people.length+": "+p.name:null},card));
-  counter.textContent=(S.idx+1)+" of "+S.people.length;
+  if(to==null||to<0||to>=stripBtns.length)return;e.preventDefault();e.stopPropagation();go(to);stripBtns[to].focus()});
+ function card(){const p=active();return personCard(mergedCard(p),{headingLevel:2,hl:S,onSkill:cardPick,color:S.idx})}
+ function showSlide(){const p=active();
+  const c=card();if(!PCARDS[p.id]&&canCall())c.append(el("span",{class:"skel","aria-hidden":"true"}));
+  slideBox.replaceChildren(el("div",{role:many?"tabpanel":null,"aria-label":many?(S.idx+1)+" of "+S.people.length+": "+p.name:null},c));
+  if(counter)counter.textContent=(S.idx+1)+" of "+S.people.length;
   prev.setAttribute("aria-disabled",S.idx===0?"true":"false");next.setAttribute("aria-disabled",S.idx===S.people.length-1?"true":"false");
-  pick.checked=S.sel.has(p.id);pick.setAttribute("aria-label","Select "+p.name);
-  stripBtns.forEach((b,i)=>{b.setAttribute("aria-current",i===S.idx?"true":"false");b.tabIndex=i===S.idx?0:-1});
-  const cur=stripBtns[S.idx];if(cur&&cur.scrollIntoView&&document.activeElement===cur)cur.scrollIntoView({block:"nearest",inline:"nearest"});
+  stripBtns.forEach((b,i)=>{b.setAttribute("aria-selected",i===S.idx?"true":"false");b.tabIndex=i===S.idx?0:-1;b.firstChild.classList.toggle("on",i===S.idx)});
   const ids=[];for(let k=S.idx-1;k<=S.idx+2;k++)if(S.people[k])ids.push(S.people[k].id);
   tellState();
   if(ids.some(i=>!PCARDS[i]))fetchCards(ids).then(()=>{if(active()&&active().id===p.id&&PCARDS[p.id]&&!slideBox.contains(document.activeElement)&&S.mode==="card")refill()})}
- function refill(){const p=active();const card=personCard(mergedCard(p),{headingLevel:2,hl:S,onSkill:cardPick});const g=slideBox.firstChild;if(g)g.replaceChildren(card)}
- function go(i,announceIt){if(i<0||i>=S.people.length||i===S.idx)return;S.idx=i;showSlide();
+ function refill(){const g=slideBox.firstChild;if(g)g.replaceChildren(card())}
+ function go(i){if(i<0||i>=S.people.length||i===S.idx)return;S.idx=i;showSlide();
   const p=active();announce("Candidate "+(i+1)+" of "+S.people.length+", "+p.name+(roleLine(p)?", "+roleLine(p):""))}
- prev.addEventListener("click",()=>{usedKeys();go(S.idx-1)});next.addEventListener("click",()=>{usedKeys();go(S.idx+1)});
- pick.addEventListener("change",()=>{const p=active();if(pick.checked)S.sel.add(p.id);else S.sel.delete(p.id);announce(S.sel.size+" selected");sendSelection()});
- onKeys(region,{ArrowLeft:e=>{usedKeys();e.preventDefault();go(S.idx-1)},ArrowRight:e=>{usedKeys();e.preventDefault();go(S.idx+1)},Home:e=>{e.preventDefault();go(0)},End:e=>{e.preventDefault();go(S.people.length-1)}});
- const tbtn=S.fromTable?el("button",{class:"btn primary",type:"button",onclick:()=>setView("table")},"Back to table"):el("button",{class:"btn",type:"button",onclick:()=>setView("table")},"Show as table");
- const bar=el("div",{class:"cnav"});
- if(many)bar.append(prev,counter,next,pickLab,tbtn);
- const more=moreBtnSpec();if(more)bar.append(el("button",{class:"btn",type:"button",onclick:ev=>more.onClick(ev.currentTarget)},more.label));
- if(S.sel.size)bar.append(el("span",{class:"small muted",role:"status"},S.sel.size+" selected"));
- region.append(bar);if(many)region.append(hint);if(many)region.append(strip);region.append(slideBox);showSlide();wrap.append(region);
+ prev.addEventListener("click",()=>go(S.idx-1));next.addEventListener("click",()=>go(S.idx+1));
+ onKeys(region,{ArrowLeft:e=>{e.preventDefault();go(S.idx-1)},ArrowRight:e=>{e.preventDefault();go(S.idx+1)},Home:e=>{e.preventDefault();go(0)},End:e=>{e.preventDefault();go(S.people.length-1)}});
+ if(many)region.append(strip);region.append(slideBox);showSlide();wrap.append(region);
+ const more=moreBtnSpec();if(more)wrap.append(el("div",{class:"acts"},el("button",{class:"btn small",type:"button",onclick:ev=>more.onClick(ev.currentTarget)},more.label)));
  if(d.suggestion&&!d.corrected)wrap.append(el("p",{class:"small"},"Did you mean ",el("b",{},d.suggestion),"?"));
  return wrap}
 
 /* table mode */
 function tableMode(d){
  const wrap=el("div",{});
- wrap.append(header({title:viewTitle(),count:countLine(),appUrl:d.app_url,appLabel:"Open in Talent Search"}));
+ const xlOut=el("div",{class:"xlstatus status",role:"status","aria-live":"polite"});
+ const xl=el("button",{type:"button",onclick:()=>{menu.open=false;exportXlsx(xl,xlOut)}},"For the hiring manager");XL=xl;XL.dataset.x="1";
+ const forMe=el("button",{type:"button",title:"Opens the Share page with email, phone and notes ticked, for your own copy",onclick:()=>{menu.open=false;exportForMe()}},"For me");
+ XLWHO=null;
+ const allBtn=(canCall()&&!S.sel.size&&S.total>S.people.length)?el("button",{type:"button",onclick:()=>{menu.open=false;loadAllAndExport(allBtn,xlOut)}},"Load all and export"):null;
+ const menu=el("details",{class:"menu-wrap"},el("summary",{class:"btn small","aria-label":"Export"},"Export \u25be"),
+  el("ul",{class:"menu"},canCall()?el("li",{},xl):null,S.origin?el("li",{},forMe):null,allBtn?el("li",{},allBtn):null));
+ wrap.append(header({title:viewTitle()+" \u00b7 "+countLine(),icons:[(canCall()||S.origin)?menu:null,tableBtn(true)],appUrl:d.app_url,appLabel:"Open in Talent Search"}));
  for(const n of leadLines(d))wrap.append(n);
- const back=el("button",{class:"btn",type:"button",onclick:()=>{S.fromTable=false;setView("card")}},"Show as cards");
- const xl=el("button",{class:"btn",type:"button",onclick:()=>exportXlsx(xl,xlOut)},"Export for hiring manager");XL=xl;XL.dataset.x="1";
- const forMe=el("button",{class:"btn",type:"button",title:"Opens the Share page with email, phone and notes ticked, for your own copy",onclick:()=>exportForMe()},"Export for me");
- const xlOut=el("div",{class:"xlstatus small",role:"status","aria-live":"polite"});
- const who=el("span",{class:"small muted xlwho"});XLWHO=who;
- const allBtn=(canCall()&&!S.sel.size&&S.total>S.people.length)?el("button",{class:"btn",type:"button",onclick:()=>loadAllAndExport(allBtn,xlOut)},"Load all and export"):null;
- wrap.append(el("div",{class:"tbar"},back,canCall()?xl:null,S.origin?forMe:null,who,allBtn));
  wrap.append(xlOut);refreshXl();
  const t=peopleTable(S.base,S,{skills:true,origin:S.origin,total:S.total,more:moreBtnSpec(),onSel:sendSelection,bulkExtra:compareBtn,onPick:onPicked,
   onOpen:p=>{S.idx=S.people.indexOf(p);S.fromTable=true;S.scroll={x:t.scroller.scrollLeft,y:(document.scrollingElement||document.documentElement).scrollTop,id:p.id};setView("card")}});
@@ -171,7 +165,7 @@ function xlWho(){const ticked=SHOWN&&S.mode==="table"?SHOWN.chosen():S.people.fi
  return ticked.length?{people:ticked,label:ticked.length+" ticked"}:{people:(SHOWN&&S.mode==="table"?SHOWN.shown():S.people).slice(),label:"all "+S.people.length+" shown"}}
 function refreshXl(){const w=xlWho();
  if(XL){const part=!S.sel.size&&S.total>S.people.length;  // not everyone is loaded: say what the file will hold
-  XL.textContent=S.sel.size?"Export "+S.sel.size+" ticked for hiring manager":part?"Export "+S.people.length+" loaded of "+S.total+" for hiring manager":"Export for hiring manager";
+  XL.textContent="For the hiring manager"+(S.sel.size?" ("+S.sel.size+" ticked)":part?" ("+S.people.length+" loaded of "+S.total+")":"");
   XL.setAttribute("aria-label",XL.textContent+". The file has no email, phone or notes.");
   XL.title=part?"Only the "+S.people.length+" people loaded are in the file. Use Load all and export for more, up to 200.":""}
  if(XLWHO&&XLWHO.isConnected)XLWHO.textContent=w.label.charAt(0).toUpperCase()+w.label.slice(1)}
@@ -193,7 +187,7 @@ function loadAllAndExport(btn,out){
    S.total=d.total!=null?d.total:S.total;return step()},()=>{S.loading=false;btn.disabled=false;out.textContent="Couldn't load everyone."})};
  step()}
 function draw(focus){const m=document.getElementById("main");const d=S.d;
- const n=S.mode==="table"?tableMode(d):cardMode(d);m.replaceChildren(n);
+ const n=S.mode==="table"?tableMode(d):cardMode(d);if(SS.name)n.prepend(backBar());m.replaceChildren(n);
  if(focus==="table"&&SHOWN){const sc=S.scroll;S.scroll=null;
   if(sc){SHOWN.scroller.scrollLeft=sc.x;(document.scrollingElement||document.documentElement).scrollTop=sc.y;SHOWN.edges();
    const b=m.querySelector('input.rowpick[data-id="'+sc.id+'"]');const row=b&&b.closest("tr");const nb=row&&row.querySelector("th button.link");if(nb)nb.focus({preventScroll:true});else SHOWN.focusCaption()}
@@ -222,9 +216,78 @@ function compareBtn(chosen){const n=chosen.length;const share=shareBtn(chosen);
  if(n<2||n>6)return[el("button",{class:"btn",type:"button",disabled:"true","aria-disabled":"true",title:"Compare takes 2 to 6"},"Compare "+n),share,el("span",{class:"small muted"},"Compare takes 2 to 6"+(n>6?": select fewer.":": select one more."))].filter(Boolean);
  return[el("button",{class:"btn",type:"button",onclick:ev=>showCompare(chosen.map(p=>p.id),ev.currentTarget)},"Compare "+n),share].filter(Boolean)}
 
+/* ---- saved searches: a row each; Run shows its people here, with Back */
+const SS={list:null,name:null};
+function ssRow(s){
+ const acts=el("div",{class:"acts"});
+ const run=el("button",{class:"btn small",type:"button","aria-label":"Run the saved search "+s.name,onclick:()=>runSearch(s,run)},"Run");acts.append(run);
+ if(s.app_url)acts.append(el("button",{class:"btn small ghost",type:"button","aria-label":"Open the saved search "+s.name+" in Talent Search",onclick:()=>openLink(s.app_url,"Talent Search")},"Open"));
+ const sub=[s.search||"Everyone",s.matches==null?null:(s.matches===1?"1 match":s.matches+" matches"),s.saved_by?"saved by "+s.saved_by:null].filter(Boolean).join(" \u00b7 ");
+ return el("div",{class:"vrow"},el("div",{class:"body"},el("span",{class:"k"},s.new_since_opened?s.new_since_opened+" new":"Saved search"),el("strong",{},s.name),el("span",{class:"m"},sub)),acts)}
+function backToList(){const m=document.getElementById("main");SS.name=null;TOOL="list_saved_searches";ARGS={};if(SS.list)m.replaceChildren(listView(SS.list));const h=document.getElementById("vtitle");if(h)h.focus()}
+function runSearch(s,btn){
+ if(!canCall()){askClaude("Run my saved search "+s.name,btn);return}
+ btn.disabled=true;announce("Running "+s.name+".");
+ callTool("run_saved_search",{name_or_id:s.id,limit:10}).then(r=>{btn.disabled=false;
+  const d=r&&r.structuredContent;
+  if(r&&r.isError||!d||!Array.isArray(d.results)){announce(said(r)||"Couldn't run that search.");askClaude("Run my saved search "+s.name,btn);return}
+  SS.name=s.name;TOOL="run_saved_search";ARGS={name_or_id:s.id};
+  const m=document.getElementById("main");const n=renderPeople(d);n.prepend(backBar());m.replaceChildren(n);
+  const h=m.querySelector("h1");if(h){h.tabIndex=-1;h.focus()}announce(s.name+": "+d.results.length+" shown.")})}
+function backBar(){return el("div",{class:"acts ssback",style:"margin:0 0 var(--space-2)"},el("button",{class:"btn small",type:"button",onclick:backToList},"\u2190 Saved searches"))}
+function listView(d){
+ const items=d.saved_searches||[];const wrap=el("div",{});
+ const news=items.reduce((a,s)=>a+(s.new_since_opened||0),0);
+ wrap.append(header({title:"Saved searches",count:items.length?items.length+(items.length===1?" search":" searches")+(news?" \u00b7 "+news+" new people":""):null,appUrl:d.app_url,appLabel:"Open in Talent Search",fullscreen:false}));
+ if(!items.length){wrap.append(emptyState("No saved searches yet."));return wrap}
+ wrap.append(el("div",{class:"vlist","aria-label":"Saved searches"},items.map(ssRow)));return wrap}
+
+/* ---- a batch save (save_candidates): who was saved, updated, left alone, or needs an answer */
+const BFIELD={current_title:"title",current_company:"company",linkedin_url:"LinkedIn",work_history:"work history",email:"email",phone:"phone",location:"location"};
+const BGROUPS=[["saved","Saved"],["updated","Updated"],["unchanged","Already saved, nothing new"],["needs_answer","Needs your answer"],["not_saved","Not saved"]];
+function bfields(xs){return(xs||[]).map(f=>BFIELD[f]||String(f).replace(/_/g," ")).join(", ")}
+function bUrl(id){return S.origin&&id?S.origin+"/candidates/"+id:null}
+function bName(c){return c.id?personLink(c.name,c.app_url||bUrl(c.id),c.id):c.name}
+function savedRow(r,i){const bits=[];
+ if(r.stage)bits.push(r.already_in_job?"already in "+r.stage:"added to "+r.stage);
+ if(r.kept&&r.kept.length)bits.push("kept the saved "+bfields(r.kept));
+ if(r.held&&r.held.length)bits.push("held for you: "+bfields(r.held));
+ if(r.no_contact)bits.push("no email or LinkedIn yet");
+ if(r.pipeline_error)bits.push("not added to the job: "+r.pipeline_error);
+ const sub=[role(r.current_title,r.current_company),r.location,...bits,...(r.notes||[])].filter(Boolean).join(" \u00b7 ");
+ return el("div",{class:"vrow top"},el("div",{style:"display:flex;gap:var(--space-2);min-width:0"},ini(r,i),el("div",{class:"body"},el("strong",{},bName(r)),sub?el("span",{class:"m"},sub):null)))}
+function answerRow(r,job){
+ const status=el("div",{class:"status",role:"status"});
+ const people=(r.possible_duplicates&&r.possible_duplicates.length)?r.possible_duplicates:(r.existing?[r.existing]:[]);
+ const acts=el("div",{class:"acts"});
+ for(const m of people.slice(0,5)){const b=el("button",{class:"btn small",type:"button","aria-label":"Same person: update "+m.name+" (id "+m.id+") with what you sent for "+r.name},"Same as "+m.name+(m.current_company?", "+m.current_company:""));
+  b.addEventListener("click",()=>askOrLink("Update "+m.name+" (candidate id "+m.id+") with what I sent for "+r.name+", they are the same person.",b,status,bUrl(m.id),m.name));acts.append(b)}
+ const anyway=el("button",{class:"btn small",type:"button","aria-label":"Save "+r.name+" as someone new"},"Someone new");
+ anyway.addEventListener("click",()=>askOrLink("Save "+r.name+" as a new person anyway (create_anyway), they are not any of the saved people with that name"+(job?" and add them to "+job:"")+".",anyway,status,null,null));
+ acts.append(anyway);
+ return el("div",{class:"vrow top"},el("div",{class:"body"},el("span",{class:"k"},"Nothing saved yet"),el("strong",{},r.name),el("span",{class:"m"},r.recruiter_note||"Is this someone already saved?")),acts,status)}
+function batchView(d){
+ const wrap=el("div",{});S.origin=appOrigin(d.app_url);const job=d.job?d.job.title+(d.job.company?" ("+d.job.company+")":""):null;
+ const got=["saved","updated","unchanged"].reduce((a,k)=>a+(d[k]||[]).length,0);
+ const title=got?(d.job?"Saved for "+d.job.title:"Saved people"):((d.needs_answer||[]).length?"Waiting for your answer":"Nobody was saved");
+ wrap.append(header({title,count:d.summary||null,appUrl:d.app_url,fullscreen:false,refresh:false}));
+ if(d.warning)wrap.append(el("p",{class:"small"},d.warning));
+ let n=0;
+ for(const[k,label]of BGROUPS){const rs=d[k]||[];if(!rs.length)continue;
+  wrap.append(el("div",{class:"label"},label+" ("+rs.length+")"),el("div",{class:"vlist"},rs.map(r=>k==="needs_answer"?answerRow(r,job):k==="not_saved"?el("div",{class:"vrow"},el("div",{class:"body"},el("strong",{},r.name),r.reason?el("span",{class:"m"},r.reason):null)):savedRow(r,n++))))}
+ return wrap}
+function isBatch(c){return!c.name&&!c.candidate&&BGROUPS.some(([k])=>Array.isArray(c[k]))}
+
 function render(c){
  if(Array.isArray(c.at_a_glance))return renderCompare(c);  // a Refresh of the compare view shown inside this one
- if(Array.isArray(c.results)){
+ if(Array.isArray(c.saved_searches)){SS.list=c;SS.name=null;return listView(c)}
+ if(isBatch(c))return batchView(c);
+ if(Array.isArray(c.results)){const n=renderPeople(c);if(SS.name)n.prepend(backBar());return n}
+ if(!c.name&&!c.candidate&&(c.conflict||c.needs_confirmation))return notSaved(c);
+ if(!c.name&&c.candidate)c=Object.assign({},c.candidate,{saved_status:c.saved_status,app_url:c.app_url||c.candidate.app_url});
+ if(!c.name)return emptyState("Nothing to show.");
+ return renderOne(c)}
+function renderPeople(c){
   const keep=REFRESHING&&S.d&&Array.isArray(S.d.results);  // a Refresh keeps table mode, sort, filter, ticks and picks
   const was={mode:S.mode,sort:S.sort,dir:S.dir,filter:S.filter,hasEmail:S.hasEmail,idx:S.idx,fromTable:S.fromTable};
   S.d=c;S.base=c.results.slice();S.total=c.total!=null?c.total:S.base.length;S.idx=0;S.mode="card";S.sort=null;S.dir="asc";S.filter="";S.hasEmail=false;
@@ -235,7 +298,3 @@ function render(c){
   const ids=new Set(S.people.map(p=>p.id));for(const i of Array.from(S.sel))if(!ids.has(i))S.sel.delete(i);
   fetchCards(S.people.slice(0,3).map(p=>p.id));
   return keep&&S.mode==="table"?tableMode(c):cardMode(c)}
- if(!c.name&&!c.candidate&&(c.conflict||c.needs_confirmation))return notSaved(c);
- if(!c.name&&c.candidate)c=Object.assign({},c.candidate,{saved_status:c.saved_status,app_url:c.app_url||c.candidate.app_url});
- if(!c.name)return emptyState("Nothing to show.");
- return renderOne(c)}

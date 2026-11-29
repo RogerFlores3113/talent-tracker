@@ -1,4 +1,5 @@
 """Cycle 3, fixer I: client-safe status updates, close-out, interviews on exit, stage sets, wording, board."""
+import re
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 
@@ -55,9 +56,13 @@ def test_internal_stages_are_left_out_and_not_counted(store):
     assert "Priya" not in text(call(server, "status_digest"))
     assert "Priya" in call(server, "job_pipeline", job_id=job["id"], omit_stages=[]).content[0].text
     c = local_client(store)
-    page = c.get(f"/jobs/{job['id']}").text
-    assert 'value="Sourced" checked' in page and "Left out until you choose: Sourced, Contacted" in page
-    assert "Priya Raman" not in c.get("/companies").text
+    # Edit job shows the internal stages ticked under "Client update leaves out"; Copy client update leaves them out.
+    edit = c.get(f"/jobs/{job['id']}/edit").text.split('id="omit"')[1].split("</section>")[0]
+    assert re.search(r'value="Sourced"[^>]*\bchecked\b', edit) and re.search(r'value="Contacted"[^>]*\bchecked\b', edit)
+    assert not re.search(r'value="Interviewing"[^>]*\bchecked\b', edit)
+    copy = re.search(r'data-copy-text="([^"]*)"', c.get(f"/jobs/{job['id']}").text).group(1)
+    assert "Ana Ruiz" in copy and "Priya Raman" not in copy
+    assert "Priya Raman" not in c.get("/companies").text and "Priya Raman" not in c.get("/clients").text
     # Leave out still decides: saving nothing shows every stage, and that is remembered.
     c.post(f"/jobs/{job['id']}/omit", data={})
     assert actions.saved_omit(store, job["id"]) == [] and "Priya Raman" in actions.job_status_text(store, job["id"])
@@ -192,7 +197,11 @@ def test_reason_picker_marks_the_reason_that_repeats_the_stage(store):
     job = store.add_job("Backend")
     _people(store, job["id"], "Screening", "Ana")
     page = local_client(store).get(f"/jobs/{job['id']}?view=board").text
-    assert 'data-like="withdrew|withdrawn"' in page and ">Client passed<" in page
+    # Each out stage's reasons leave out the one that only repeats the stage (Withdrew under Withdrawn).
+    def reasons_for(stage):
+        return page.split(f'<summary>{stage}…</summary>')[1].split("</details>")[0]
+    assert 'value="Reason: Withdrew"' not in reasons_for("Withdrawn")
+    assert 'value="Reason: Withdrew"' in reasons_for("Rejected") and ">Client passed<" in reasons_for("Rejected")
 
 
 # --------------------------------------------------------- 6. in-house
@@ -201,17 +210,19 @@ def test_inhouse_wording_and_single_company(store):
     store.add_job("SRE", company="Ramp")
     _people(store, a["id"], "Screening", "Ana")
     c = local_client(store)
-    assert "Where each client stands" in c.get("/companies").text
+    page = c.get("/clients").text
+    assert '<th scope="col">Client</th>' in page and "Copy client update" in c.get(f"/jobs/{a['id']}").text
     r = c.post("/jobs/wording", data={"inhouse": "1"}, follow_redirects=False)
     assert "in-house" in _msg(r) and actions.inhouse(store)
-    page = c.get("/companies").text
-    assert "Where each team stands" in page and "client stands" not in page
+    page = c.get("/clients").text
+    assert '<th scope="col">Company</th>' in page and '<th scope="col">Client</th>' not in page
+    assert "Copy status update" in c.get(f"/jobs/{a['id']}").text and "Copy client update" not in c.get(f"/jobs/{a['id']}").text
     assert ">Hiring team passed<" in c.get(f"/jobs/{a['id']}").text
     c.post("/jobs/wording", data={})
     assert not actions.inhouse(store) and ">Client passed<" in c.get(f"/jobs/{a['id']}").text
     store.update_job([j for j in store.list_jobs() if j["title"] == "SRE"][0]["id"], status="closed")
-    page = c.get("/companies").text
-    assert "<h2>Status update</h2>" in page and "Copy status for all open jobs" in page and "<th>Company</th>" not in page
+    copy = re.search(r'data-copy-text="([^"]*)"[^>]*>Copy status update<', c.get("/clients").text)
+    assert copy and "Backend, Lumen" in copy.group(1) and "SRE" not in copy.group(1)
 
 
 # ------------------------------------------------------------- 7. board

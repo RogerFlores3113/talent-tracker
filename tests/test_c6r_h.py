@@ -167,14 +167,18 @@ def test_inhouse_wording_says_hiring_manager(store):
     jid, _ = _job(store, hiring_manager="Dana Whitfield")
     c = local_client(store)
     page = c.get("/clients/lumen-health").text
-    assert "Add a note to the hiring manager this week" in page and "note to the client" not in page
+    assert "Add a note for this week" in page and "the client" not in page
+    for form in ({"note": "Quick note", "manager": "dana whitfield"}, {"note": "Quick note"}):
+        c.post("/clients/lumen-health/note", data=form)
+    page = c.get("/clients/lumen-health").text
+    assert "Edit the note to the hiring manager" in page and "note to the client" not in page
     due = c.get("/clients/due").text
     assert "hiring manager updates are due" in due and "update day on its page" not in due
     call(build_server(store), "update_job", job_id=jid, hiring_manager_email="dana@lumen.com")
     item = next(i for i in _items(store, "ai_change") if i["key"].startswith("aiemail:"))
     assert item["detail"].startswith("Hiring manager updates can be emailed there")
     actions.set_inhouse(store, False)
-    assert "Add a note to the client this week" in local_client(store).get("/clients/lumen-health").text
+    assert "Edit the note to the client" in local_client(store).get("/clients/lumen-health").text
 
 
 def test_status_digest_for_a_manager_lists_the_req_closed(store):

@@ -4,7 +4,29 @@ All notable changes to Talent Search. Newest first.
 
 ## [Unreleased]
 
+### Look
+- AI buttons are solid violet, a color nothing else uses, so buttons that hand work to your AI app stand out. Main buttons are a solid color instead of a gradient.
+- Buttons, search boxes, text boxes and menus are all the same height and shape, so a row of them lines up.
+- Labels and badges share one shape. Text sizes come from one scale: 12px is the smallest, and odd in-between sizes are gone.
+
+### In-chat views
+- In-chat views are six instead of fifteen: Agenda, People, Jobs, Compare, Shortlist and Status. Every tool keeps its text answer.
+- Agenda puts Today, Interviews, Follow-ups and Feedback owed behind one switch, and each tool opens on its own tab.
+- Jobs shows each job's Applicants as a timeline from the day it opened to today (Screening, Interviewing, Offer and Hired), with an initials circle per interview, the offer on Offer, and an X for people who left. Name chips under it gray a person out. A Job info tab has the facts and the job description.
+- People shows one full person at a time, with arrows, an initials strip and a table toggle. Compare is one table; for a job's finalists it adds the interview rows and Make an offer and Pass, and Export is a menu.
+- find_duplicates answers in text with a link to the Duplicates page.
+- Buttons that ask Claude to think or act ("Ask Claude about…", "What next?", "Send to Claude") are solid violet, like AI buttons in the app. Other buttons stay plain, and each view has at most one main button.
+- Refresh and Full screen are small icon buttons, and "Times in PST" sits on the count line.
+- How-to lines are gone ("Click here, then use the arrow keys", "Each card is one person…", the pipeline's star legend and others). Stages left out of a status update are dashed chips.
+- The status update shows in the view's own colors instead of a white sheet.
+- Fixed: on Finalists, the Name column covered the Verdicts column.
+
+### Person page
+- The timeline has two buttons, Add note and Log interview, and each opens only its own form. A note gets a large text box and starts on today's date. An interview asks for the session, when, how long and who runs it.
+- Time zones, All day, an interviewer's email and working hours are no longer on the form. Times are in your zone, and your AI app can still set the rest.
+
 ### Fixes
+- The "Add your first real candidate" panel on Today had no space on its left and right; it has the same inner margin as every other panel now.
 - After an update, Settings could run the old version's script: nothing saved by itself and a picked theme switched back. The browser now checks for new app files every time.
 
 ### Candidates table
@@ -14,7 +36,29 @@ All notable changes to Talent Search. Newest first.
 - "Colored first" is removed. Old links that include it still open.
 
 ### Jobs
-- The Jobs page is only the job lists now. "Where each client stands", with its Copy status buttons, moved to the Companies page, and the "I hire for my own company" switch is in Settings.
+- The Jobs page is only the job lists now. Copy status update for every open job is on the Clients page, and the "I hire for my own company" switch is in Settings.
+
+### A job's page
+- Every tab shares one header: the title, company, location and how many are active and out, with Copy client update and Edit job. The tabs are Pipeline, Shortlist, Outreach, Finalists (was Decide) and Interview plan (was Loop).
+- Pipeline: one row with "Add someone to this job", Find people with AI and Board or Table. Each card has a ⋯ menu to move the person (an out stage asks why first) or submit them to the client; dragging still works. The job description and to-dos sit side by side under the board. Picking people in the table shows a Move bar only while someone is ticked.
+- Edit job holds the job's details, its stages (rename, reorder, Counts as, add and remove, each saved as you change it), what the client update leaves out, and Delete job.
+- Outreach shows Messaged, Replied and Reply rate up top, filters as a switch, and the follow-up steps open from Set up follow-ups (they moved here from the Pipeline tab).
+- Finalists puts the decision (offer to, pass on, reason) in a panel beside the finalists.
+- Interview plan is a table: session, minutes and who can run it, with Add session and Save plan. Plan a loop is under it as before.
+
+### Person page
+- Two columns: the timeline on the left; the about, skills and contact facts, work history and jobs on the right. Refresh with AI and Edit are at the top, Contacted has a Today button, and Add to a job is a menu.
+
+### Interviews, Clients and Companies
+- Interviews has Log from my calendar and an Export .ics ▾ menu at the top, and one row with the month or week arrows, Today, your time zone and Month or Week.
+- Clients is one table (client, open jobs, active, interviews in the next 7 days, last update) with All, Waiting on feedback and Update due, and New client opens a small form. Ops review keeps its address and has a button here.
+- A client's page: the update with a Period menu, Copy, Export ▾ and Mark as sent on the left; its jobs, the interviews coming up and the funnel on the right. Client details open from Edit client.
+- Companies is one table with a find box; click a heading to sort.
+
+### Add, AI recipes, Connect and Settings
+- Add a candidate has a switch for Type it in, Paste a resume and Import a CSV, and Save from LinkedIn with AI at the top. The form shows the fields used most; the rest are under More fields.
+- AI recipes and Connect sit under Settings. Each recipe has Run and Copy prompt. Connect shows Claude Desktop and Codex side by side, then Then try asking; everything else is under Other apps.
+- Settings is shorter: Look, AI apps (with Ask before big changes and Keep AI apps off job sites), Today, You hire for, Time zone, Your data, Tags and skills, Updates, and Tour and demo data. Private tags and skill names moved to their own page, Tags and skills. The pipeline's Board or Table choice is remembered from the job page.
 
 ### Update check
 - Talent Search asks GitHub for its newest version each time it starts and every six hours, instead of once a day, so the notice names the version that is really out.

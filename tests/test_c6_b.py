@@ -249,7 +249,7 @@ def test_list_jobs_and_jobs_page_show_overage(store):
     store.add_to_pipeline(cid, other["id"], "Screening")
     out = text(call(build_server(store), "list_jobs"))
     assert "10 hired for 2 openings (over by 8)" in out and "of 2 hired" not in out
-    assert "over by 8" in local_client(store).get("/companies").text
+    assert "(over by 8)" in local_client(store).get("/clients/acme").text
 
 
 def test_update_job_reply_is_slim_and_hints_only_on_close(store):
@@ -398,7 +398,7 @@ def test_clients_list_labels_its_counts(store):
     row = reports.overview(store)[0]
     assert row["in_play"] == 2 and row["presented"] == 1
     page = local_client(store).get("/clients").text
-    assert "In play (incl. sourced)" in page and "1 in the update" in page
+    assert '<th scope="col">Active</th>' in page and "<td>2</td>" in page
 
 
 def test_undated_submittals_say_date_unknown_and_sort_last(store):
@@ -414,7 +414,9 @@ def test_undated_submittals_say_date_unknown_and_sort_last(store):
         store._conn.execute("UPDATE timeline SET at = ? WHERE candidate_id = ? AND kind = 'stage'", (_at(-30), a))
     subs = reports.submittals(store, "acme")
     assert [s["name"] for s in subs] == ["Dated Person", "Undated Person"] and subs[1]["undated"]
-    assert "Date unknown (imported)" in local_client(store).get("/clients/acme").text
+    page = local_client(store).get("/clients/acme").text
+    assert '<span class="muted">Unknown</span></td><td><a href="/candidates/%d">Undated Person</a>' % b in page
+    assert page.index("Dated Person") < page.index("Undated Person")
 
 
 def test_new_pages_have_no_dashes(store):

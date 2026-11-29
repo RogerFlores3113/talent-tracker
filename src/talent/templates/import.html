@@ -20,12 +20,10 @@
   <div><button class="btn primary" type="submit">Save openings</button></div>
 </form>{% endmacro %}
 {% block body %}
-<h1>Import candidates from a CSV</h1>
+{% set add_tab = 'import' %}{% include "_add_head.html" %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 {% if step == 'upload' %}
-<p class="fine" id="columns-hint">Columns we understand: name, email, phone, LinkedIn, title, company, location, skills or tags (separated by commas or semicolons), job and stage. The next screen guesses which column is which and lets you fix any of them.</p>
-<p class="lead">Save your spreadsheet as CSV (in Excel: File, Save As, CSV). LinkedIn's Connections.csv works as it is. People who are already here, matched by email or LinkedIn, get updated instead of duplicated. You see what will change before anything is saved, and we back up everything first. Files up to 10 MB.</p>
-<form method="post" action="/import" enctype="multipart/form-data" class="stack" data-busy="Reading the file and working out what will change. A big file can take a little while.">
+<form method="post" action="/import" enctype="multipart/form-data" class="stack panel" data-busy="Reading the file and working out what will change. A big file can take a little while.">
   <input type="file" name="file" accept=".csv,text/csv" required aria-label="CSV file">
   <div><button class="btn primary" type="submit">Next: match the columns</button></div>
   <p class="fine" data-busy-note role="status" aria-live="polite"></p>
@@ -110,7 +108,7 @@
 {% elif step != 'openings' %}
 {% if line_note %}<p class="fine" id="line-note">{{ line_note }}</p>{% endif %}
 <p class="flash">{{ headline }}</p>
-{% if private_moved %}<p class="fine" role="status" id="private-moved">{{ private_moved }} {{ 'label went' if private_moved == 1 else 'labels went' }} to Private tags. <a href="/settings#private-tags">Open Private tags in Settings</a></p>{% endif %}
+{% if private_moved %}<p class="fine" role="status" id="private-moved">{{ private_moved }} {{ 'label went' if private_moved == 1 else 'labels went' }} to Private tags. <a href="/settings/tags#private-tags">Open Private tags in Settings</a></p>{% endif %}
 {% for line in result.job_notes or [] %}<p class="fine">{{ line }}</p>{% endfor %}
 {% if result.backup_name %}<form class="actions-inline" method="post" action="/import/undo" data-confirm="Undo this import? Your data goes back to how it was just before it. A copy with the import in it is backed up first.">
   <input type="hidden" name="backup" value="{{ result.backup_name }}">
@@ -145,7 +143,7 @@
 {% for line in result.column_lines or [] %}<p class="fine">{{ line }}</p>{% endfor %}
 {% if result.not_imported %}<p class="fine">Not imported: {{ result.not_imported | join(', ') }}.</p>{% endif %}
 {% for line in closed_lines or [] %}<p class="fine">{{ line }}</p>{% endfor %}
-{% if new_skill_pairs %}<p class="fine" role="status"><a href="/settings#skill-names">{{ new_skill_pairs }} skill pair{{ '' if new_skill_pairs == 1 else 's' }} look{{ 's' if new_skill_pairs == 1 else '' }} the same</a>. You decide whether to treat them as one; nothing is merged for you.</p>{% endif %}
+{% if new_skill_pairs %}<p class="fine" role="status"><a href="/settings/tags#skill-names">{{ new_skill_pairs }} skill pair{{ '' if new_skill_pairs == 1 else 's' }} look{{ 's' if new_skill_pairs == 1 else '' }} the same</a>. You decide whether to treat them as one; nothing is merged for you.</p>{% endif %}
 {% if result.defaults_dropped %}<p class="fine">Left {{ result.defaults_dropped }} empty default stage{{ '' if result.defaults_dropped == 1 else 's' }} off the new jobs, so they show the file's own stages.</p>{% endif %}
 {% if result.moved %}<p class="fine">Moved {{ result.moved | length }} {{ 'person' if result.moved | length == 1 else 'people' }} to the stage the file shows. Each move is on their timeline, where you can undo it.</p>{% endif %}
 {% if result.held_back %}<p class="fine">Held back {{ result.held_back }} move{{ '' if result.held_back == 1 else 's' }} that would have put {{ 'someone' if result.held_back == 1 else 'people' }} earlier in a pipeline. They stay where they are. The list is under "Already in that job".</p>{% endif %}

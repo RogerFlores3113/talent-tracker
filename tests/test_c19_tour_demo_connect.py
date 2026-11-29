@@ -75,6 +75,6 @@ def test_clearing_never_touches_your_own_people_in_a_demo_pipeline(store):
 
 
 def test_the_end_question_mentions_the_button_when_demo_people_are_here():
-    assert "Clear demo data at the top right" in JS
+    assert "Clear demo data on Today or in Settings" in JS
     assert "Also delete" not in JS and "End tour and clear demo data" not in JS
     assert all("clears them" not in s["body"] for s in tour.STEPS)

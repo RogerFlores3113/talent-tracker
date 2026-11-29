@@ -105,7 +105,7 @@ def test_counts_follow_the_current_filters(store):
 
 
 def test_label_wording_and_no_color_arrow_while_highlighting(store):
-    _seed(store)
+    ids = _seed(store)
     c = local_client(store)
     on = c.get("/candidates?hl=python").text
     assert "Highlighted skills first" not in on and "Sorted by color: red" not in on
@@ -114,6 +114,10 @@ def test_label_wording_and_no_color_arrow_while_highlighting(store):
     assert "Label color" in head and "▲" not in head and "▼" not in head and "aria-sort" not in head
     off = c.get("/candidates").text
     assert "Label color" in off
+    # the color bar hides while nobody has a color, and shows its "Label:" row once someone does
+    assert 'aria-label="Label colors"' not in off
+    store.set_color(ids["Amy Py"], "red")
+    off = c.get("/candidates").text
     assert '<span class="fine">Label:</span>' in off and 'aria-label="Label colors"' in off
 
 

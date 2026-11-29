@@ -1,0 +1,27 @@
+{#- The header every job tab shares: where you are, the title and key numbers, two actions, then the tabs. -#}
+{% from "_macros.html" import injection_box %}
+{% set head = job_head(job.id) %}{% set nums = head.nums %}
+{% set waiting = shortlist_waiting(job.id) %}
+{% set here = request.url.path %}
+{% if inject_warnings is defined %}{{ injection_box(inject_warnings, "job") }}{% endif %}
+<p class="fine crumbs"><a href="/jobs">Jobs</a> /</p>
+<div class="page-head">
+  <div>
+    <h1>{{ job.title }}{% if job.status != 'open' %} <span class="badge">{{ job.status | replace('_', ' ') }}</span>{% endif %}</h1>
+    <p class="sub job-facts">{% for part in [job.company, job.location] if part %}{{ part }} · {% endfor %}{{ nums.active }} active
+      {%- if nums.hired %} · {{ nums.hired }} {{ nums.word }}{% if nums.openings > 1 %} of {{ nums.openings }}{% endif %}{% elif nums.openings > 1 %} · {{ nums.openings }} openings{% endif %}
+      {%- if nums.out %} · {{ nums.out }} out{% endif %}</p>
+    {% set ai_note = ai_status_note(job.id) %}{% if ai_note %}<p class="fine ai-status"><a href="/changes?who=ai">{{ ai_note }}</a></p>{% endif %}
+  </div>
+  <div class="acts">
+    <span class="copy-status"><button type="button" class="btn" data-copy-text="{{ head.status_text }}" data-copy-note="next" data-copy-msg="Copied.">{{ 'Copy status update' if inhouse() else 'Copy client update' }}</button><span class="fine" role="status"></span></span>
+    <a class="btn" href="/jobs/{{ job.id }}/edit">Edit job</a>
+  </div>
+</div>
+{% set jx_ids = [job.id] %}{% include "_ai_job_email.html" %}
+<nav class="tabs" aria-label="Job sections">
+  {% for href, label in [('', 'Pipeline'), ('/shortlist', 'Shortlist'), ('/outreach', 'Outreach'), ('/decide', 'Finalists'), ('/loop', 'Interview plan')] %}
+  {% set on = here == '/jobs/' ~ job.id ~ href %}
+  <a href="/jobs/{{ job.id }}{{ href }}" class="{{ 'on' if on }}"{% if on %} aria-current="page"{% endif %}>{{ label }}{% if href == '/shortlist' and waiting %} <span class="muted">{{ waiting }}</span>{% endif %}</a>
+  {% endfor %}
+</nav>

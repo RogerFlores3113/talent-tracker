@@ -65,7 +65,10 @@ def test_theme_contrast(name):
         ("ok on surface", t["--ok"], t["--surface"], 4.5), ("bad on surface", t["--bad"], t["--surface"], 4.5),
         ("warn on surface", t["--warn"], t["--surface"], 4.5), ("ok on ok-bg", t["--ok"], t["--ok-bg"], 4.5),
         ("bad on bad-bg", t["--bad"], t["--bad-bg"], 4.5), ("warn on warn-bg", t["--warn"], t["--warn-bg"], 4.5),
+        ("ai-text on ai", t["--ai-text"], t["--ai"], 4.5),
     ]
+    # The AI button is told apart by hue as well as fill: it must not be the accent or the primary button color.
+    assert t["--ai"].lower() not in (t["--accent"].lower(), t["--btn-from"].lower()), name
     # The brand is large bold text (>= 3:1) on the brightest start; nav text sits from the 22% stop on (>= 4.5:1).
     checks.append(("brand on head-from", t["--header-text"], t["--head-from"], 3))
     for key in ("--head-mid", "--head-to", "--head-end"):
@@ -95,11 +98,11 @@ def test_theme_is_chosen_on_settings_and_saved(store):
     c = local_client(store)
     page = c.get("/settings").text
     assert 'id="look"' in page and page.count('name="theme"') == len(THEMES)
-    assert 'name="theme" value="sunset" data-theme-pick checked' in page
+    assert 'name="theme" value="sunset" form="settings-main" data-theme-pick checked' in page
     r = c.post("/settings", data={"theme": "ocean", "pipeline_view": "board"}, follow_redirects=False)
     assert r.status_code == 303 and store.setting("theme") == "ocean"
     assert 'data-theme="ocean"' in c.get("/candidates").text
-    assert 'name="theme" value="ocean" data-theme-pick checked' in c.get("/settings").text
+    assert 'name="theme" value="ocean" form="settings-main" data-theme-pick checked' in c.get("/settings").text
 
 
 def test_unknown_theme_is_ignored_and_a_bad_stored_one_falls_back(store):
@@ -131,7 +134,30 @@ def test_header_gradient_rules_in_css():
     narrow = CSS.split("@media (max-width: 640px) {")[1].split("\n}\n")[0]
     assert "background: var(--head-grad-narrow)" in narrow
     brand = re.search(r"\.brand \{[^}]*\}", CSS).group(0)
-    assert "font-weight: 700" in brand and int(re.search(r"font-size: (\d+)px", brand).group(1)) >= 19
+    size = re.search(r"font-size: (?:(\d+)px|var\((--fs-[\w-]+)\))", brand)
+    px = int(size.group(1)) if size.group(1) else int(re.search(re.escape(size.group(2)) + r": (\d+)px", CSS).group(1))
+    assert "font-weight: 700" in brand and px >= 19
+
+
+def test_every_font_size_is_a_token():
+    """Sizes come from the --fs-* scale (12, 13, 15, 17, 22), with no 14px step; print uses pt."""
+    body = re.sub(r"@media print \{.*?\n\}\n", "", CSS, flags=re.S)
+    assert not re.findall(r"font-size: *\d+(?:\.\d+)?(?:px|rem)", body)
+    assert not re.search(r"font: *\d{3} \d+px", body)
+    assert "--fs-xs: 12px; --fs-sm: 13px; --fs-md: 15px; --fs-lg: 17px; --fs-xl: 22px;" in CSS
+
+
+def test_no_fallbacks_on_our_own_tokens():
+    """var(--space-2), never var(--space-2, 8px): our tokens always exist, and a stale fallback hides a typo."""
+    defined = set(re.findall(r"(--[\w-]+):", CSS.split("/* ==== Base ====")[0]))  # theme and scale tokens, not per-element ones like --bub
+    for name, fallback in re.findall(r"var\((--[\w-]+), *([^)]*)\)", CSS):
+        assert name not in defined, f"{name} has a fallback ({fallback})"
+
+
+def test_ai_buttons_are_solid_and_the_only_violet():
+    ai = re.search(r"\.btn\.ai \{[^}]*\}", CSS.split("/* ==== Standard components")[1]).group(0)
+    assert "background: var(--ai)" in ai and "color: var(--ai-text)" in ai
+    assert CSS.count("var(--ai)") >= 2 and "--ai" not in CSS.split("/* ==== Standard components")[0].split("/* ==== Scales")[1]
 
 
 @pytest.mark.parametrize("name", ["sunset", "ocean", "classic"])
@@ -148,5 +174,7 @@ def test_theme_reaches_below_the_header():
 
 def test_settings_look_panel_explains_dark_mode_and_splits_the_default_swatch(store):
     page = local_client(store).get("/settings").text
-    assert "Sunset to forest and Classic go dark when your computer is in dark mode." in page
+    # Sunset to forest and Classic follow the computer's dark mode; the others are fixed.
+    assert page.count('<span class="fine">Light or dark</span>') == 2
+    assert page.count('<span class="fine">Dark</span>') == 2 and page.count('<span class="fine">Light</span>') == 1
     assert page.count('class="chip-bar split"') == 2

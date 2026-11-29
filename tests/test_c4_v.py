@@ -30,7 +30,7 @@ def _soon(days=2):
 
 def _pre(body, i=0):
     """The text inside the i-th paste block on a client page."""
-    return body.split('<pre class="code wrap" id="report-text')[i + 1].split("</pre>")[0]
+    return body.split('<pre class="code wrap status-text" id="report-text')[i + 1].split("</pre>")[0]
 
 
 def _agency(store):
@@ -55,7 +55,7 @@ def test_hidden_count_is_never_in_the_paste_text_copy_or_mailto(store):
     assert "Not shown" not in _pre(body)
     mailto = body.split('href="mailto:')[1].split('"')[0]
     assert "Not shown" not in unquote(mailto) and "Sourced" not in unquote(mailto)
-    assert "For you only, not part of the update: Not shown: Sourced (1)." in body
+    assert "Only you see this: Not shown: Sourced (1)." in body
     res = call(build_server(store), "client_report", client="acme")
     assert "Not shown" not in res.content[0].text
     assert res.content[-1].text.endswith(f"{HIDDEN_LEAD} Not shown: Sourced (1).")
@@ -142,7 +142,7 @@ def test_agency_report_keeps_one_update_and_its_words(store):
     _agency(store)
     assert reports.managers(store, "acme") == []
     body = local_client(store).get("/clients/acme").text
-    assert body.count('<pre class="code wrap" id="report-text') == 1
+    assert body.count('<pre class="code wrap status-text" id="report-text') == 1
     assert "Moved into Submitted" in _pre(body) and 'id="submittals"' in body
 
 

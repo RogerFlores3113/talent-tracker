@@ -229,7 +229,8 @@ def test_duplicate_open_job_warns_and_lists_tell_them_apart(store):
     third = int(r.headers["location"].split("?")[0].rsplit("/", 1)[1])
     ana = store.add_candidate(name="Ana")
     page = c.get(f"/candidates/{ana['id']}").text
-    assert "(Acme) · Austin</option>" in page and f"(Acme) · #{third}</option>" in page
+    # Add to a job tells the two same-named jobs apart by location or id.
+    assert '<span class="muted">Acme Austin</span>' in page and f'<span class="muted">Acme #{third}</span>' in page
     jobs_page = c.get("/jobs").text
     assert f"#{second['id']}" in jobs_page
     other = store.add_job("Designer", "Acme")

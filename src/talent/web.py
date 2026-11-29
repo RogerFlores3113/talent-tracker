@@ -171,6 +171,14 @@ def _ago(iso: str | None, now: datetime | None = None) -> str:
     return f"{days // 365} years ago"
 
 
+def _days_short(iso: str | None, now: datetime | None = None) -> str:
+    """'12d' for a pipeline card's time in stage (calendar days on this computer's clock)."""
+    dt = to_dt(iso)
+    if not dt:
+        return "0d"
+    return f"{max(0, actions.local_days(dt, now or datetime.now(timezone.utc)))}d"
+
+
 IV_TIME = actions.IV_TIME  # interview times say their zone
 
 
@@ -292,6 +300,11 @@ def current_theme(store: Store) -> str:
     return saved_theme(store)
 
 
+def today_local() -> str:
+    """Today's date (YYYY-MM-DD) in the person's time zone: the note form's starting day."""
+    return actions.local_time(datetime.now(timezone.utc).isoformat(), "%Y-%m-%d")
+
+
 def key_cookie_name(key: str) -> str:
     """Cookies are shared by every port on 127.0.0.1, so each install's cookie gets its own name."""
     return "talent_key_" + hashlib.sha256(key.encode()).hexdigest()[:10]
@@ -367,6 +380,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
     env.filters["snippet"] = snippet_html
     env.filters["date"] = _local_date
     env.filters["ago"] = _ago
+    env.filters["days_short"] = _days_short
     env.filters["local"] = _local
     env.filters["day"] = actions.day_text  # a date, Windows-safe
     env.globals["IV_TIME"] = IV_TIME
@@ -410,6 +424,8 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
     env.globals["hiring_for_answered"] = lambda: actions.hiring_for_answered(store)
     env.globals["move_reasons"] = lambda: actions.reasons(store)
     env.globals["shortlist_waiting"] = lambda job_id: shortlist.waiting(store, job_id)
+    env.globals["job_head"] = lambda job_id: job_head(job_id)  # the header every job tab shares
+    env.globals["linkedin_prompt"] = lambda: recipes.save_from_linkedin(guard=site_guard.enabled(store))  # Add pages
     env.globals["offers_on"] = lambda job_id: offers.on_job(store, job_id)  # board cards: "Offer out 3 days"
     env.globals["offers_of"] = lambda candidate_id: offers.of_candidate(store, candidate_id)
     env.globals["stage_groups_of"] = lambda job_id: {  # each stage's funnel step (in-house has no Submitted)
@@ -1794,7 +1810,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             DIVERTED.reset(token)
         params: dict[str, str] = {"merged": "1"} if not created else {}
         if sum(counter):
-            params.update(notice=_moved_line(sum(counter)), notice_href="/settings#private-tags",
+            params.update(notice=_moved_line(sum(counter)), notice_href="/settings/tags#private-tags",
                           notice_href_text="Private tags in Settings")
         dest = f"/candidates/{cand['id']}" + ("?" + urlencode(params) if params else "")
         return RedirectResponse(dest, status_code=303)
@@ -1824,7 +1840,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         hints = actions.twin_hints(open_jobs)
         other_jobs = [{**j, "hint": hints.get(j["id"])} for j in open_jobs if j["id"] not in in_jobs]
         stages = {p["job_id"]: store.job_stages(p["job_id"]) for p in c["pipelines"]}
-        return page(request, "candidate.html", c=c, summary_limit=interviews.SUMMARY_LIMIT, c_zone=store.candidate_zone(candidate_id), other_jobs=other_jobs, stages=stages, merged=merged,
+        return page(request, "candidate.html", c=c, today=today_local(), summary_limit=interviews.SUMMARY_LIMIT, c_zone=store.candidate_zone(candidate_id), other_jobs=other_jobs, stages=stages, merged=merged,
                     hl=dict(hl_pairs_of(hl)), hl_pos=hl_pos_of(c.get("tags") or [], dict(hl_pairs_of(hl))),
                     inject_warnings=injection.candidate_warnings(c),
                     dupes=duplicates.plausible_for(store, c, store.possible_duplicates(candidate_id)),
@@ -1869,7 +1885,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         if not notes:
             return RedirectResponse(f"/candidates/{candidate_id}", status_code=303)
         return RedirectResponse(f"/candidates/{candidate_id}?" + urlencode(
-            {"notice": " ".join(notes), "notice_href": "/settings#private-tags", "notice_href_text": "Private tags in Settings"}),
+            {"notice": " ".join(notes), "notice_href": "/settings/tags#private-tags", "notice_href_text": "Private tags in Settings"}),
             status_code=303)
 
     @app.post("/candidates/{candidate_id}/color")
@@ -1980,6 +1996,8 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                 if job_id is None and kind in (*outreach.OUTREACH_KINDS, outreach.REPLY_KIND):
                     job_id = outreach.job_for(store, candidate_id)
                 at_text, tz = str(form.get("at") or "").strip(), str(form.get("tz") or "").strip()
+                if kind != "interview" and at_text == today_local():  # the note form starts on today: that means now
+                    at_text, tz = "", ""
                 iv = interviews.form_fields(form) if kind == "interview" else {}
                 if kind == "interview":
                     if job == "":  # no silent "No job": an interview with no job shows in no job's client update
@@ -2499,7 +2517,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
 
     @app.post("/sample-data/clear")
     def sample_data_clear(request: Request):
-        """Clear demo data (top right of every page while there is some): every demo person and job, also those the
+        """Clear demo data (the banner on Today, and Settings): every demo person and job, also those the
         recruiter worked with. A backup comes first and the recruiter's own people are never touched."""
         try:
             r = remove_sample_data(store, everything=True)
@@ -2637,6 +2655,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
     # ------------------------------------------------------------ jobs
     @app.get("/jobs", response_class=HTMLResponse)
     def jobs_page(request: Request, status: str = ""):
+        status = status if status in (*JOB_STATUSES, "all") else "open"  # open jobs first; All is one click away
         jobs = store.list_jobs(status if status in JOB_STATUSES else None)
         hints = actions.twin_hints(jobs)
         return page(request, "jobs.html", jobs=[{**j, "hint": hints.get(j["id"])} for j in jobs], status=status)
@@ -2708,6 +2727,11 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
 
     env.globals["job_hl_href"] = job_hl_href
 
+    def job_head(job_id: int) -> dict[str, Any]:
+        """The numbers and copy text the job header shows on every tab: "4 active · 1 out" and Copy client update."""
+        return {"nums": actions.job_numbers(store, job_id),
+                "status_text": actions.job_status_text(store, job_id, omit_stages=actions.page_omit(store, job_id))}
+
     def pipeline_ctx(job_id: int, hl_raw: str = "", **extra: Any) -> dict[str, Any]:
         """What _pipeline.html needs: the stage groups with each person's skills, and with highlights picked, the
         people in each stage sorted by tiers (most picks first, then the earlier pick), the same as Candidates."""
@@ -2775,7 +2799,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             store.update_job(job_id, **data)
         except ValueError as exc:
             return page(request, "job_form.html", j={**store.get_job(job_id), **data}, error=str(exc),
-                        stages=store.job_stages(job_id), outcomes=STAGE_OUTCOMES, statuses=JOB_STATUSES)
+                        **job_form_ctx(job_id))
         plan = actions.close_out_plan(store, job_id) if data.get("status") == "closed" else None
         if plan:
             n = plan["count"]
@@ -2830,22 +2854,36 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         kept = actions.save_omit(store, job_id, [stages[n.lower()] for n in names if n.lower() in stages])
         notice = ("Status updates for this job now leave out " + ", ".join(kept) + "." if kept
                   else "Status updates for this job now include every stage.")
-        return RedirectResponse(f"/jobs/{job_id}?{urlencode({'notice': notice, 'status': 'open'})}#status",
-                                status_code=303)
+        return RedirectResponse(f"/jobs/{job_id}/edit?{urlencode({'notice': notice})}#omit", status_code=303)
+
+    def job_form_ctx(job_id: int) -> dict[str, Any]:
+        return dict(stages=store.job_stages(job_id), outcomes=STAGE_OUTCOMES, statuses=JOB_STATUSES,
+                    omit=actions.page_omit(store, job_id))
 
     @app.get("/jobs/{job_id}/edit", response_class=HTMLResponse)
     def edit_job(request: Request, job_id: int):
         j = {**job_or_404(job_id), "openings_unset": job_id in store.openings_unset_ids()}
-        return page(request, "job_form.html", j=j, error=None, stages=store.job_stages(job_id),
-                    outcomes=STAGE_OUTCOMES, statuses=JOB_STATUSES)
+        return page(request, "job_form.html", j=j, error=None, **job_form_ctx(job_id))
 
     @app.post("/jobs/{job_id}/stages", response_class=HTMLResponse)
     async def edit_stages(request: Request, job_id: int):
         job_or_404(job_id)
         form = await request.form()
-        op = str(form.get("op") or "")
+        op = str(form.get("op") or "row")
         name = str(form.get("stage") or "")
         notice = ""
+        picked = str(form.get("outcome") or "")
+        if op == "row":  # Edit job's stage row: a new name, a new Counts as, or both
+            new = str(form.get("new_name") or "").strip()
+            cur_stage = next((s for s in store.job_stages(job_id) if s["name"].lower() == name.lower()), None)
+            if cur_stage and new and new != cur_stage["name"]:
+                op = "rename"
+            elif cur_stage and picked:
+                group = env.globals["stage_groups_of"](job_id).get(cur_stage["name"].lower())
+                now = f"open:{group}" if cur_stage["outcome"] == "open" else cur_stage["outcome"]
+                op = "outcome" if picked != now else "none"
+            else:
+                op = "none"
         try:
             if op != "add" and not name.strip():  # a blank name would otherwise mean the first stage
                 raise ValueError("Pick which stage to change first. Nothing was changed.")
@@ -2853,7 +2891,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                 store.add_stage(job_id, str(form.get("new_name") or ""), after=str(form.get("after") or "") or None)
             elif op == "rename":
                 store.rename_stage(job_id, name, str(form.get("new_name") or ""),
-                                   outcome=str(form.get("outcome") or "") or None)
+                                   outcome=None if picked.startswith("open:") else (picked or None))
             elif op in ("up", "down"):
                 names = [s["name"] for s in store.job_stages(job_id)]
                 i = [n.lower() for n in names].index(name.lower())
@@ -2876,8 +2914,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             elif op == "remove":
                 store.remove_empty_stage(job_id, name)
         except ValueError as exc:
-            return page(request, "job_form.html", j=store.get_job(job_id), error=str(exc),
-                        stages=store.job_stages(job_id), outcomes=STAGE_OUTCOMES, statuses=JOB_STATUSES)
+            return page(request, "job_form.html", j=store.get_job(job_id), error=str(exc), **job_form_ctx(job_id))
         return RedirectResponse(f"/jobs/{job_id}/edit" + (f"?{urlencode({'notice': notice})}" if notice else "")
                                 + "#stages", status_code=303)
 
@@ -3068,6 +3105,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                     passed=[r for r in decided if r["status"] == "passed"],
                     first_stage=(store.job_stages(job_id) or [{"name": "the first stage"}])[0]["name"],
                     keep_stages=shortlist.keep_stages(store, job_id),
+                    prompt=recipes.source_for_job(job, guard=site_guard.enabled(store)),
                     choose=int(choose) if choose.isdigit() else None)
 
     @app.post("/jobs/{job_id}/shortlist/keep-all")
@@ -3166,13 +3204,13 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         try:
             got = outreach.enroll_existing(store, job_id, None, start)
         except ValueError as exc:
-            return back(request, f"/jobs/{job_id}#followups", error=str(exc))
+            return back(request, f"/jobs/{job_id}/outreach#followups", error=str(exc))
         if not got:
-            return back(request, f"/jobs/{job_id}#followups", notice="Nobody needed enrolling.")
+            return back(request, f"/jobs/{job_id}/outreach#followups", notice="Nobody needed enrolling.")
         names = ", ".join(p["name"] for p in got[:3]) + (f" and {len(got) - 3} more" if len(got) > 3 else "")
         when = ("Their next follow-up counts from today." if start == "today" else
                 "Their next follow-up comes due from their first message, so some may be due now.")
-        return back(request, f"/jobs/{job_id}#followups", notice=(
+        return back(request, f"/jobs/{job_id}/outreach#followups", notice=(
             f"Enrolled {len(got)} {'person' if len(got) == 1 else 'people'} ({names}). {when}"))
 
     @app.post("/jobs/{job_id}/followups/batch")
@@ -3182,16 +3220,16 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         form = await request.form()
         ids = [int(v) for v in form.getlist("candidate_ids") if str(v).isdigit()]
         if not ids:
-            return back(request, f"/jobs/{job_id}#followups", error="Nobody was picked.")
+            return back(request, f"/jobs/{job_id}/outreach#followups", error="Nobody was picked.")
         try:
             got = outreach.log_sent_batch(store, job_id, ids)
         except NotFound as exc:
-            return back(request, f"/jobs/{job_id}#followups", error=str(exc))
+            return back(request, f"/jobs/{job_id}/outreach#followups", error=str(exc))
         n = len(got["logged"])
         notice = f"Logged the follow-up to {n} {'person' if n == 1 else 'people'}." if n else "Nothing new to log."
         if got["already"]:
             notice += f" Already logged today for {', '.join(got['already'][:3])}, so not again."
-        return back(request, f"/jobs/{job_id}#followups", notice=notice)
+        return back(request, f"/jobs/{job_id}/outreach#followups", notice=notice)
 
     @app.get("/jobs/{job_id}/outreach", response_class=HTMLResponse)
     def outreach_page(request: Request, job_id: int):
@@ -3226,11 +3264,11 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             steps = outreach.copy_sequence(store, job_id, int(src))
             name = store.get_job(int(src))["title"]
         except (ValueError, NotFound) as exc:
-            return RedirectResponse(f"/jobs/{job_id}?{urlencode({'flash_error': str(exc), 'sequence': '1'})}#followups",
+            return RedirectResponse(f"/jobs/{job_id}/outreach?{urlencode({'flash_error': str(exc), 'sequence': '1'})}#followups",
                                     status_code=303)
         notice = (f"Copied {len(steps)} steps from {name}. Follow-ups show on Today when they come due. "
                   "Check the text fits this job.")
-        return RedirectResponse(f"/jobs/{job_id}?{urlencode({'notice': notice})}#followups", status_code=303)
+        return RedirectResponse(f"/jobs/{job_id}/outreach?{urlencode({'notice': notice})}#followups", status_code=303)
 
     @app.post("/jobs/{job_id}/sequence")
     async def save_sequence(request: Request, job_id: int):
@@ -3239,11 +3277,11 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         try:
             steps = outreach.save_sequence(store, job_id, [] if form.get("remove") else outreach.steps_from_form(form))
         except ValueError as exc:
-            return RedirectResponse(f"/jobs/{job_id}?{urlencode({'flash_error': str(exc), 'sequence': '1'})}#followups",
+            return RedirectResponse(f"/jobs/{job_id}/outreach?{urlencode({'flash_error': str(exc), 'sequence': '1'})}#followups",
                                     status_code=303)
         notice = (f"Saved {len(steps)} steps. Follow-ups show on Today when they come due." if steps
                   else "Follow-ups are off for this job.")
-        return RedirectResponse(f"/jobs/{job_id}?{urlencode({'notice': notice})}#followups", status_code=303)
+        return RedirectResponse(f"/jobs/{job_id}/outreach?{urlencode({'notice': notice})}#followups", status_code=303)
 
     @app.post("/jobs/{job_id}/followups/{candidate_id}/{op}")
     def followup_done(request: Request, job_id: int, candidate_id: int, op: str):
@@ -3264,27 +3302,28 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             label = step["label"] if step and step.get("label") else "Follow-up"
             store.log(candidate_id, "message", f"{label} sent", job_id=job_id, source="App")
             notice = f"Logged the {label.lower()} to {cand['name']}."
-        return back(request, f"/jobs/{job_id}#followups", notice=notice)
+        return back(request, f"/jobs/{job_id}/outreach#followups", notice=notice)
 
     @app.get("/companies", response_class=HTMLResponse)
-    def companies_page(request: Request):
-        by_manager = actions.by_manager(store)  # in-house: one row and one update per hiring manager
-        if by_manager:
-            rollup = actions.manager_rollup(store)
-            companies = [{**r, "text": actions.status_digest(store, hiring_manager=r["manager"])}
-                         for r in rollup if r["manager"]]
+    def companies_page(request: Request, sort: str = "now"):
+        """Every company people work at or worked at, and the open jobs there. A header click sorts by it."""
+        rows = reports.companies(store)
+        sort = sort if sort in ("company", "now", "before", "jobs") else "now"
+        if sort == "company":
+            rows = sorted(rows, key=lambda r: r["company"].lower())
         else:
-            rollup = [{**r, "label": r["company"]} for r in actions.company_rollup(store)]
-            companies = [{**r, "text": actions.status_digest(store, r["company"])} for r in rollup if r["company"]]
-        held = actions.held_jobs(store)
-        return page(request, "companies.html", rows=reports.companies(store), rollup=rollup, companies=companies,
-                    held=held, by_manager=by_manager,
-                    digest_text=actions.status_digest(store) if rollup or held else "")
+            field = {"now": "now", "before": "before", "jobs": "open_jobs"}[sort]
+            rows = sorted(rows, key=lambda r: (-(r[field] or 0), r["company"].lower()))
+        return page(request, "companies.html", rows=rows, sort=sort)
 
     # ------------------------------------------------------------ clients
     @app.get("/clients", response_class=HTMLResponse)
     def clients_page(request: Request):
-        return page(request, "clients.html", rows=reports.overview(store), no_company=reports.no_company_jobs(store))
+        rows = reports.overview(store)
+        held = actions.held_jobs(store)
+        return page(request, "clients.html", rows=rows, no_company=reports.no_company_jobs(store),
+                    digest_text=actions.status_digest(store) if rows or held else "",
+                    chase_n=len(chase.chase_list(store, days=chase.chase_days(store))) if rows else 0)
 
     @app.get("/clients/due", response_class=HTMLResponse)
     def clients_due_page(request: Request):
@@ -3363,8 +3402,12 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         return page(request, "desk.html", c=c, d=desk.desk(store, c["key"]), max_items=desk.MAX_ITEMS)
 
     @app.get("/clients/{slug}", response_class=HTMLResponse)
-    def client_page(request: Request, slug: str, since: str = "", until: str = ""):
+    def client_page(request: Request, slug: str, until: str = "", edit: str = ""):
         c = client_or_404(slug)
+        # The Period menu sends since="" (since the last update), a date a week back, or "custom" with two dates.
+        picks = [str(v) for v in request.query_params.getlist("since")]
+        period = "custom" if "custom" in picks or until else ""
+        since = next((v for v in picks if v and v != "custom"), "")
         rep, error = client_report_or_error(c, since, until)
         # In-house with hiring managers named, one update per manager; else the one client update.
         span = (None, None) if error else (since or None, until or None)
@@ -3382,7 +3425,9 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                     zones=reports.COMMON_ZONES, in_zone=reports.in_zone, due=bool(reports.due_parts(store, c["key"])),
                     num=reports._num, ai_moves=[m for x in sections for m in x["rep"]["ai_moves"]],
                     since_day=_local(rep["since"], "%Y-%m-%d"),
-                    until_day=_local(rep["until"], "%Y-%m-%d"))
+                    until_day=_local(rep["until"], "%Y-%m-%d"), period=period, editing=bool(edit),
+                    week_ago=_local((datetime.now(timezone.utc) - timedelta(days=7)).isoformat(), "%Y-%m-%d"),
+                    job_active={j["id"]: actions.job_numbers(store, j["id"])["active"] for j in c["jobs"]})
 
     @app.post("/clients/{slug}", response_class=HTMLResponse)
     async def save_client(request: Request, slug: str):
@@ -3671,11 +3716,16 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         job_or_404(job_id)
         form = await request.form()
         try:
-            saved = loops.save_template(store, job_id, str(form.get("sessions") or ""), str(form.get("hours") or ""))
+            text = str(form.get("sessions") or "")
+            if "s_name" in form:  # the Interview plan table: one row per session
+                rows = zip(form.getlist("s_name"), form.getlist("s_min"), form.getlist("s_who"))
+                text = "\n".join(" | ".join(str(v).replace("|", " ").strip() for v in r).rstrip(" |")
+                                 for r in rows if str(r[0]).strip())
+            saved = loops.save_template(store, job_id, text, str(form.get("hours") or ""))
         except ValueError as exc:
             return RedirectResponse(f"/jobs/{job_id}/loop?{urlencode({'flash_error': str(exc)})}", status_code=303)
-        note = (f"Saved the loop template: {len(saved['sessions'])} session{'' if len(saved['sessions']) == 1 else 's'}."
-                if saved["sessions"] else "Removed the loop template.")
+        note = (f"Saved the interview plan: {len(saved['sessions'])} session{'' if len(saved['sessions']) == 1 else 's'}."
+                if saved["sessions"] else "Removed the interview plan.")
         return RedirectResponse(f"/jobs/{job_id}/loop?{urlencode({'notice': note})}", status_code=303)
 
     @app.post("/jobs/{job_id}/loop/book")
@@ -3978,7 +4028,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                 text = (f"Treated {_and(ns)} as {e['kept']}" if e["kind"] == "merge" else
                         f"Split {_and(ns)} from {e['kept']}" if e["kind"] == "split" else
                         f"Said {_and(ns)} are not the same skill")
-                rows.append({"at": e["at"], "who": "app", "name": "Skill names", "href": "/settings#skill-names",
+                rows.append({"at": e["at"], "who": "app", "name": "Skill names", "href": "/settings/tags#skill-names",
                              "text": text, "undoable": not e["undone_at"], "undone": bool(e["undone_at"]),
                              "undo_url": f"/changes/skill-names/{e['id']}/undo",
                              "undo_label": "Suggest again" if e["kind"] == "reject" else "Undo"})
@@ -4321,13 +4371,13 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
     def _skill_next(raw: str, fallback: str) -> str:
         """Where to go back to after a skill-name change: a Candidates or Settings page of this server, else Settings."""
         nxt = str(raw or "")
-        return nxt if re.match(r"^/(candidates|settings)(\?|#|$)", nxt) and not nxt.startswith("//") and "\\" not in nxt else fallback
+        return nxt if re.match(r"^/(candidates|settings|settings/tags)(\?|#|$)", nxt) and not nxt.startswith("//") and "\\" not in nxt else fallback
 
-    def _skill_back(msg: str, nxt: str = "/settings#skill-names", error: bool = False) -> RedirectResponse:
+    def _skill_back(msg: str, nxt: str = "/settings/tags#skill-names", error: bool = False) -> RedirectResponse:
         """Back to Settings: the message goes in its own heading inside Skill names, which takes focus on load."""
         key = "flash_error" if error else "skill_notice"
         # the #fragment names the message itself: a fragment that names the whole section would make the browser drop focus
-        return RedirectResponse("/settings?" + urlencode({key: msg}) + "#skill-result", status_code=303)
+        return RedirectResponse("/settings/tags?" + urlencode({key: msg}) + "#skill-result", status_code=303)
 
     # ---------------------------------------------------------- private tags (never leave this computer)
     def _private_back(msg: str, tag: str = "", error: bool = False) -> RedirectResponse:
@@ -4335,7 +4385,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         params = {"flash_error": msg} if error else {"private_notice": msg}
         if tag and not error:
             params["private_undo"] = tag
-        return RedirectResponse("/settings?" + urlencode(params) + "#private-result", status_code=303)
+        return RedirectResponse("/settings/tags?" + urlencode(params) + "#private-result", status_code=303)
 
     @app.post("/settings/private-tags/make")
     async def private_tags_make(request: Request):
@@ -4384,7 +4434,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             a, b = str(form.get("a")), str(form.get("b"))
             kept = kept if kept in (a, b) else a
             alias = b if kept == a else a
-        nxt = _skill_next(str(form.get("next") or ""), "/settings#skill-names")
+        nxt = _skill_next(str(form.get("next") or ""), "/settings/tags#skill-names")
         if len(names) >= 2:  # a group of look-alikes: every other spelling counts as the one to keep
             kept = kept if kept in names else names[0]
             others = [n for n in names if n != kept]
@@ -4410,7 +4460,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         names = [" ".join(str(n).split()) for n in form.getlist("names") if str(n).strip()]
         alias = str(form.get("alias") or form.get("a") or "")
         kept = str((form.get("kept") if form.get("alias") else form.get("b")) or "")
-        nxt = _skill_next(str(form.get("next") or ""), "/settings#skill-names")
+        nxt = _skill_next(str(form.get("next") or ""), "/settings/tags#skill-names")
         if len(names) >= 2:
             for i, x in enumerate(names):
                 for y in names[i + 1:]:
@@ -4469,6 +4519,15 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
     @app.get("/settings", response_class=HTMLResponse)
     def settings_page(request: Request, saved: bool = False):
         return render_settings(request, saved=saved)
+
+    @app.get("/settings/tags", response_class=HTMLResponse)
+    def settings_tags_page(request: Request):
+        """Private tags and skill names that mean the same skill: rare setup, one click from Settings."""
+        q = request.query_params
+        pg = q.get("private_page", "1")
+        return page(request, "settings_tags.html", skill_rows=store.skill_lookalike_groups(30),
+                    skill_groups=store.skill_alias_groups(), skill_hidden=store.hidden_skill_pairs(),
+                    private=private_tags.settings_view(store, q.get("private_q", ""), int(pg) if pg.isdigit() else 1))
 
     def render_settings(request: Request, saved: bool = False, s: dict[str, str] | None = None,
                         errors: dict[str, str] | None = None, status_code: int = 200) -> HTMLResponse:

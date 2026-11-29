@@ -159,7 +159,8 @@ def test_thin_job_item_links_to_the_find_people_prompt(store):
     items = [i for i in actions.action_items(store)["items"] if i["kind"] == "thin"]
     assert items and items[0]["href"] == f"/jobs/{job['id']}?find=1#find-people"
     page = local_client(store).get(items[0]["href"].split("#")[0]).text
-    assert 'id="find-people" open' in page
+    find = page.split('id="find-people"', 1)[1].split('</span>', 1)[0]  # the link lands on the job's Find people with AI button
+    assert 'class="btn ai"' in find and "Find people with AI" in find
 
 
 # ----------------------------------------------------------- 4. hiring plan

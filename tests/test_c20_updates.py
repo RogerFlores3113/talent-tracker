@@ -1,6 +1,7 @@
 """Cycle 20: a toast when a newer version is out, a Settings switch to stop checking, and Update now."""
 from __future__ import annotations
 
+import re
 import subprocess
 import tempfile
 import threading
@@ -49,7 +50,7 @@ def test_not_now_hides_it_until_the_next_version(store):
 def test_the_switch_turns_it_off_and_says_nothing_is_contacted(store):
     c = local_client(store)
     store.set_settings(update_latest=_newer())
-    assert 'name="update_check" value="1" checked' in c.get("/settings").text  # on by default
+    assert re.search(r'name="update_check" value="1"[^>]*\bchecked\b', c.get("/settings").text)  # on by default
     msg = flash_of(c.post("/settings/updates", data={}, follow_redirects=False))
     assert "contacts nothing at all" in msg and store.setting("update_check") == "0"
     assert 'id="update-toast"' not in c.get("/").text and not updates.enabled(store)

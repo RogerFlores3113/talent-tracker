@@ -211,7 +211,7 @@ def test_decide_view_and_compare_finalists(store):
     page = client.get(f"/jobs/{job['id']}/decide").text
     assert "Priya Natarajan" in page and "Mixed: fast but sloppy tests." in page and "Clear thinker" in page
     assert "referred by Jen Park" in page and "Record decision" in page and "—" not in page
-    assert "Marcus Bell" not in page
+    assert "Marcus Bell" not in page.split('id="decide"', 1)[1]  # not a finalist (the header's copy text names everyone)
 
     out = call(build_server(store), "compare_finalists", job_id=job["id"])
     body = text(out)

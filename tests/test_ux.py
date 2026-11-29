@@ -120,11 +120,12 @@ def test_sample_data_badges_and_remove(store):
     c.post("/sample-data")
     people, jobs = sample_ids(store)
     assert len(people) == 16 and len(jobs) == 2 and real["id"] not in people and real_job["id"] not in jobs
-    assert "badge sample" in c.get("/").text
+    # Demo data is marked once, by the banner on Today, not with a badge on every row (docs/STYLE.md)
+    assert "badge sample" not in c.get("/").text
     job_id = next(iter(jobs))
-    assert "badge sample" in c.get(f"/jobs/{job_id}").text and "badge sample" in c.get("/jobs").text
+    assert "badge sample" not in c.get(f"/jobs/{job_id}").text and "badge sample" not in c.get("/jobs").text
     settings = c.get("/settings").text
-    assert "Remove sample data" in settings and "16 sample candidates" in settings
+    assert "Clear demo data" in settings and "Keep the ones I worked with" in settings
     r = c.post("/sample-data/remove", headers={"referer": "http://127.0.0.1:8765/settings?saved=1"},
                follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/settings" and flash_of(r)
@@ -142,9 +143,9 @@ def test_welcome_stays_until_a_real_candidate(store):
     assert "Welcome to Talent Search" in empty
     load_sample_data(store)
     with_sample = c.get("/").text
-    assert "Add your first real candidate" in with_sample and "Clear demo data" in with_sample  # the corner button
+    assert "demo-banner" in with_sample and "Clear demo data" in with_sample  # demo data is marked once
     store.add_candidate(name="First Real")
-    assert "Add your first real candidate" not in c.get("/").text
+    assert "demo-banner" not in c.get("/").text
 
 
 # ---------------------------------------------------------------- jobs
@@ -154,7 +155,8 @@ def test_delete_job_keeps_candidates(store):
     store.add_to_pipeline(cand["id"], job["id"])
     store.add_suggestion("Ping Stays", candidate_id=cand["id"], job_id=job["id"])
     c = client(store)
-    assert "Delete job" in c.get(f"/jobs/{job['id']}").text
+    assert "Delete job" not in c.get(f"/jobs/{job['id']}").text  # it lives on Edit job
+    assert "Delete job" in c.get(f"/jobs/{job['id']}/edit").text
     r = c.post(f"/jobs/{job['id']}/delete", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/jobs" and "Deleted" in flash_of(r)
     assert store.list_jobs() == [] and store.get_candidate(cand["id"])["name"] == "Stays"
@@ -191,7 +193,7 @@ def test_status_update_text_and_board_next_interview(store):
     assert "id" not in text.replace("Kenji", "").lower().split()  # no ids
     c = client(store)
     board = c.get(f"/jobs/{job['id']}?view=board").text
-    assert "Copy status update" in board and "next-iv" in board
+    assert "Copy client update" in board and "next-iv" in board
     assert "Next interview" in c.get(f"/jobs/{job['id']}?view=table").text
 
 
@@ -240,7 +242,7 @@ def test_timeline_interview_time_and_job_company(store):
     assert actions.local_time(when.isoformat(), "%-I:%M %p") in page
     assert "Engineer, Acme</option>" in page and "Engineer, Globex</option>" in page
     jobs = c.get("/jobs").text
-    assert ", Acme" in jobs and ", Globex" in jobs
+    assert " · Acme" in jobs and " · Globex" in jobs  # the job list says which company each one is for
 
 
 def test_new_pages_have_no_dashes(store):

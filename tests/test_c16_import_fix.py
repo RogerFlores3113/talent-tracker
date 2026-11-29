@@ -55,7 +55,9 @@ def test_stage_paragraph_only_when_a_stage_column_is_mapped(store):
 def test_first_screen_lists_the_columns_and_dropdown_is_grouped(store):
     c = local_client(store)
     first = c.get("/import").text
-    assert "Columns we understand" in first and "separated by commas or semicolons" in first
+    # the redesign cut the column list from the first screen (no instruction text): just the file and Next
+    assert 'type="file" name="file" accept=".csv,text/csv" required' in first
+    assert "Next: match the columns</button>" in first
     r, _ = _upload(c, _csv(3))
     assert '<optgroup label="Contact">' in r.text and '<optgroup label="Pipeline">' in r.text
     for t in importers.IMPORT_TARGETS:

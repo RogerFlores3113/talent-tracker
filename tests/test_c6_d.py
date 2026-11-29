@@ -140,9 +140,9 @@ def test_card_keeps_all_keeps_selected_and_passes_all(store):
     assert len(shortlist.keep_batches(store)) == 1  # one Keep, one Undo
     call(server, "propose_candidates", job_id=job["id"], people=_people("Eve Moss"))
     page = local_client(store).get(f"/jobs/{job['id']}/shortlist").text
-    assert "Keep in Contacted" in page and "Into Contacted" in page
+    assert "Keep in Contacted" in page and '<option value="Contacted">Contacted</option>' in page
     html = view_html("shortlist")
-    for bit in ("Keep all", "Keep selected", "Pass all", "Same as ", "keep_prospects", "pass_prospects",
+    for bit in ("Keep all", "Keep selected", "Pass on all", "Same as ", "keep_prospects", "pass_prospects",
                 "Open \"+p.name+\" in Talent Search", "About and work history", "Keep into"):
         assert bit in html, bit
     assert "innerHTML" not in html and "—" not in html and "–" not in html
@@ -162,7 +162,8 @@ def test_same_name_buttons_say_who_and_keep_returns_the_record_link(store):
     store.add_candidate(name="Lee Chan", current_company="Globex")
     call(server, "propose_candidates", job_id=job["id"], people=_people("Lee Chan"))
     page = local_client(store).get(f"/jobs/{job['id']}/shortlist").text
-    assert "Same as Lee Chan, Globex" in page and "Someone new" in page and "Into Contacted" in page
+    assert "Same as Lee Chan, Globex" in page and "Someone new" in page
+    assert '<option value="Contacted">Contacted</option>' in page
 
 
 def test_propose_candidates_takes_prospects_and_candidates(store):
@@ -254,14 +255,16 @@ def test_a_sequence_brings_follow_ups_due_and_a_reply_ends_them(store):
     # Moving past Contacted ends it too.
     store.move_stage(bo["id"], job["id"], "Screening", by="app")
     assert next(p for p in outreach.progress(store, job["id"]) if p["name"] == "Bo Li")["status"] == "moved_on"
-    jp = c.get(f"/jobs/{job['id']}").text
-    assert "Follow-ups" in jp and "replied" in jp and "moved on to Screening" in jp
+    # The job's Outreach tab shows the steps, the reply and the move.
+    op = c.get(f"/jobs/{job['id']}/outreach").text
+    assert "Follow-ups: 3 steps" in op and "<strong>1</strong><span>Replied</span>" in op
+    assert '<span class="muted">Moved on</span>' in op
 
 
 def test_sequence_form_saves_and_checks_the_steps(store):
     job = store.add_job("ML Engineer", company="Northwind")
     c = local_client(store)
-    page = c.get(f"/jobs/{job['id']}").text
+    page = c.get(f"/jobs/{job['id']}/outreach").text
     assert "Set up follow-ups" in page and "—" not in page
     form = {"label_0": "InMail", "day_0": "0", "text_0": "Hi {first_name}", "label_1": "Nudge", "day_1": "4",
             "text_1": "Following up", "label_2": "", "day_2": "", "text_2": ""}

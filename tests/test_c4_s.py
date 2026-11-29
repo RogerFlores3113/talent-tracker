@@ -156,7 +156,7 @@ def test_keep_all_pass_all_put_back_badge_and_today(store):
     c = local_client(store)
     assert "Your AI app proposed 3 people for Backend Engineer, Acme" in c.get("/").text
     job_page = c.get(f"/jobs/{job['id']}").text
-    assert f'href="/jobs/{job["id"]}/shortlist"' in job_page and '<span class="badge shortlist">3</span>' in job_page
+    assert re.search(rf'<a href="/jobs/{job["id"]}/shortlist"[^>]*>Shortlist <span class="muted">3</span></a>', job_page)
     assert "3 on the Shortlist" in c.get("/jobs").text
     page = c.get(f"/jobs/{job['id']}/shortlist").text
     assert 'data-confirm="Keep all 3' in page and 'data-confirm="Pass on all 3?' in page

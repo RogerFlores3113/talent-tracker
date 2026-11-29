@@ -54,9 +54,9 @@ def test_people_already_messaged_are_listed_and_can_be_enrolled(store):
     assert outreach.progress(store, job["id"]) == []
     assert [p["name"] for p in outreach.not_following(store, job["id"])] == ["Ana Ruiz", "Bo Li"]
     c = local_client(store)
-    page = c.get(f"/jobs/{job['id']}").text
-    assert "2 people you already messaged aren't following" in page and "Enroll people already in Contacted" in page
-    assert "last message" in page
+    # The follow-up setup and its enroll prompt live on the Outreach tab
+    page = c.get(f"/jobs/{job['id']}/outreach").text
+    assert "2 people you messaged before the steps were set aren't following them" in page and "Enroll them" in page
     r = c.post(f"/jobs/{job['id']}/sequence/enroll", data={"start": "first_message"}, follow_redirects=False)
     assert "Enrolled 2 people" in flash_of(r)
     assert outreach.not_following(store, job["id"]) == []
@@ -198,7 +198,9 @@ def test_outreach_tab_lists_everyone_messaged_with_rates(store):
     assert src["No source saved"]["contacted"] == 1
     c = local_client(store)
     page = c.get(f"/jobs/{job['id']}/outreach").text
-    assert "4 messaged, 2 replied (50%)" in page and "Reply rate by step" in page and "X-ray search" in page
+    assert "<strong>4</strong><span>Messaged</span>" in page and "<strong>2</strong><span>Replied</span>" in page
+    assert "<strong>50%</strong><span>Reply rate</span>" in page
+    assert "Reply rate by message" in page and "X-ray search" in page
     assert "—" not in page and "Outreach</a>" in page
     assert c.get(f"/jobs/{job['id']}").text.count(f'/jobs/{job["id"]}/outreach"') >= 1
 
@@ -208,7 +210,7 @@ def test_outreach_tab_works_without_steps_and_for_an_empty_job(store):
     empty = store.add_job("Designer")
     c = local_client(store)
     page = c.get(f"/jobs/{job['id']}/outreach").text
-    assert "No follow-up steps are set" in page and "No steps set" in page
+    assert "Set up follow-ups" in page and "No steps set" in page
     assert "Nobody messaged yet" in c.get(f"/jobs/{empty['id']}/outreach").text
     assert c.get("/jobs/999/outreach").status_code == 404
 
@@ -282,7 +284,7 @@ def test_list_followups_counts_follow_ups_from_one(store):
 def test_sequence_form_adds_steps_and_previews_due_dates(store):
     job, _ = job_with(store, [])
     c = local_client(store)
-    page = c.get(f"/jobs/{job['id']}").text
+    page = c.get(f"/jobs/{job['id']}/outreach").text  # the steps open from Set up follow-ups on Outreach
     assert "data-add-step" in page and "If you message someone today: Follow-up on" in page
     assert page.count('class="seq-step"') == 5 and page.count('class="seq-step" hidden') == 1
     assert "—" not in page

@@ -219,7 +219,6 @@ def test_the_log_form_saves_working_hours_with_the_interviewer(store):
     r = c.post(f"/candidates/{cid}/log", data={**base, "interviewer_hours": "10-15"}, follow_redirects=False)
     assert r.status_code == 303
     assert loops.person_hours(loops.person_hours_book(store), "Dana Lee") == (10, 15)
-    assert 'name="interviewer_hours"' in c.get(f"/candidates/{cid}").text
 
 
 def test_the_loop_page_takes_a_not_before_time(store):

@@ -1,106 +1,72 @@
 {% extends "base.html" %}
 {% from "_macros.html" import recipe_buttons, chips, sub, sub_rest, title_cell, color_bubble, injection_box, zone_list %}
 {% block title %}{{ c.name }} · Talent Search{% endblock %}
+{% block bodyclass %}wide{% endblock %}
 {% block body %}
 {% set qp = request.query_params %}
 {% if merged %}<p class="flash">{{ c.name }} was already saved, so we added the new details to their profile.</p>{% endif %}
 {{ injection_box(inject_warnings) }}
 <article class="profile">
-<div class="profile-summary">
-  <div class="head">
-    <div>
-      <div class="namerow">{{ color_bubble(c, True) }}<h1>{{ c.name }}</h1></div>
-      <p class="sub">{% if c.current_title and title_pick(c) %}{{ title_cell(c, hl, {}, add_only=True) }}{{ sub_rest(c) }}{% else %}{{ sub(c) }}{% endif %}</p>
-      {{ chips(c.tags, hl=hl, base={}, pos_of=hl_pos, add_only=True) }}
-      {% if c.private_tags %}<p class="fine private-tags" id="private-tags"><strong>Private tags</strong> (only on this computer): {% for t in c.private_tags %}<a class="chip" href="/candidates?tag={{ t | urlencode }}" title="Show everyone with this private tag">{{ t }}</a>{% endfor %}</p>{% endif %}
-    </div>
+<p class="fine crumbs"><a href="/candidates">Candidates</a> /</p>
+<div class="page-head">
+  <div>
+    <div class="namerow">{{ color_bubble(c, True) }}<h1>{{ c.name }}</h1></div>
+    <p class="sub">{% if c.current_title and title_pick(c) %}{{ title_cell(c, hl, {}, add_only=True) }}{{ sub_rest(c) }}{% else %}{{ sub(c) }}{% endif %}</p>
+  </div>
+  <div class="acts">
+    <span id="refresh">{{ recipe_buttons(refresh_prompt, "Refresh with AI") }}</span>
     <a class="btn" href="/candidates/{{ c.id }}?edit=1">Edit</a>
   </div>
+</div>
 
 {% if dupes %}
 <section class="panel" id="duplicates">
   <h2>Same person?</h2>
-  <p class="fine">These look like they could be {{ c.name }} too. Merging keeps this profile, adds anything it's missing, moves the timeline and jobs over, then deletes the other one.</p>
   <ul class="items">
     {% for d in dupes %}<li><a href="/candidates/{{ d.id }}">{{ d.name }}</a> <span class="muted">{{ sub(d) }}</span> <a class="btn small" href="/candidates/{{ c.id }}/merge/{{ d.id }}">Merge</a></li>{% endfor %}
   </ul>
 </section>
 {% endif %}
-  <div class="contact-line">
-    <span>Last contacted: <strong>{{ c.last_contacted_at | ago if c.last_contacted_at else 'never' }}</strong>{% if c.last_contacted_at %} ({{ c.last_contacted_at | date }}){% endif %}</span>
-    <form method="post" action="/candidates/{{ c.id }}/contacted"><button class="btn small" type="submit">I contacted them today</button></form>
-  </div>
 
-  {% if c.about %}<p class="about">{{ c.about }}</p>{% endif %}
-  <dl class="facts">
-    {% if c.email %}<dt>Email</dt><dd><a href="mailto:{{ c.email }}">{{ c.email }}</a></dd>{% endif %}
-    {% if c.other_emails %}<dt>Other emails</dt><dd>{% for e in c.other_emails %}<a href="mailto:{{ e }}">{{ e }}</a>{{ ', ' if not loop.last }}{% endfor %}</dd>{% endif %}
-    {% if c.phone %}<dt>Phone</dt><dd>{{ c.phone }}</dd>{% endif %}
-    {% if c.linkedin_url %}<dt>{{ c.linkedin_url | profile_label }}</dt><dd><a href="{{ c.linkedin_url }}" target="_blank" rel="noopener noreferrer">{{ c.linkedin_url | replace('https://', '') | replace('www.', '') }}<span class="sr-only"> (opens in a new tab)</span></a></dd>{% endif %}
-    {% if c.website %}<dt>Website</dt><dd>{% if c.website.startswith('http') %}<a href="{{ c.website }}" target="_blank" rel="noopener noreferrer">{{ c.website }}<span class="sr-only"> (opens in a new tab)</span></a>{% else %}{{ c.website }}{% endif %}</dd>{% endif %}
-    {% for u in c.links or [] %}<dt>{{ u | link_label }}</dt><dd><a href="{{ u }}" target="_blank" rel="noopener noreferrer">{{ u | replace('https://', '') | replace('http://', '') | replace('www.', '') }}<span class="sr-only"> (opens in a new tab)</span></a></dd>{% endfor %}
-    {% if c.source %}<dt>Found via</dt><dd>{{ c.source }}</dd>{% endif %}
-    <dt>Profile updated</dt><dd>{{ c.updated_at | date }} ({{ c.updated_at | ago }})</dd>
-    <dt>Added</dt><dd>{{ c.created_at | date }}</dd>
-  </dl>
-</div>
-
-  {% if c.work_history %}
-  <h2>Work history</h2>
-  <ul class="history">
-    {% for w in c.work_history %}<li><strong>{{ w.title or 'Role' }}</strong>{% if w.company %} at {{ w.company }}{% endif %}{% if w.start or w.end %} <span class="muted">{{ w.start or '' }} to {{ w.end or 'now' }}</span>{% endif %}{% if w.summary %}<div class="fine">{{ w.summary }}</div>{% endif %}</li>{% endfor %}
-  </ul>
-  {% endif %}
-
-  <h2>Jobs</h2>
-  {% if c.pipelines %}
-  <ul class="jobstages">
-    {% for p in c.pipelines %}
-    <li>
-      <a href="/jobs/{{ p.job_id }}">{{ p.job_title }}</a>{% if p.job_company %} <span class="muted">{{ p.job_company }}</span>{% endif %}
-      <form method="post" action="/jobs/{{ p.job_id }}/move" class="inline">
-        <input type="hidden" name="candidate_id" value="{{ c.id }}">
-        <select name="stage" aria-label="Stage for {{ p.job_title }}" data-autosubmit>
-          {% for s in stages[p.job_id] %}<option {{ 'selected' if s.name | lower == p.stage | lower }}>{{ s.name }}</option>{% endfor %}
-        </select>
-      </form>
-      <span class="fine">since {{ p.stage_changed_at | ago }}</span>
-      {% with on = offers_of(c.id).get(p.job_id) %}{% include "_offer_note.html" %}{% endwith %}
-    </li>
-    {% endfor %}
-  </ul>
-  {% else %}<p class="none">Not in any job yet.</p>{% endif %}
-  {% if other_jobs %}
-  <form method="post" action="/candidates/{{ c.id }}/jobs" class="inline">
-    <select name="job_id" aria-label="Add to job">{% for j in other_jobs %}<option value="{{ j.id }}">{{ j.title }}{% if j.company %} ({{ j.company }}){% endif %}{% if j.hint %} · {{ j.hint }}{% endif %}</option>{% endfor %}</select>
-    <button class="btn small" type="submit">Add to job</button>
-  </form>
-  {% endif %}
-
-  <h2 id="timeline">Timeline</h2>
-  {% if (request.state.flash or {}).get('error') %}<p class="error">{{ request.state.flash.get('error') }}</p>{% endif %}
+<div class="two-col">
+<div class="main">
   {% set lf = log_form or {} %}
+  {% set open_form = ('iv-form' if lf.get('kind') == 'interview' else 'note-form') if lf else '' %}
+  {% set one_job = c.pipelines[0].job_id if c.pipelines | length == 1 else '' %}
+  {% macro job_pick(label) %}{% if c.pipelines | length > 1 %}<select class="small" name="job_id" aria-label="{{ label }}"><option value=""{{ ' selected' if not lf.get('job_id') }}>Pick a job</option>{% for p in c.pipelines %}<option value="{{ p.job_id }}"{{ ' selected' if lf.get('job_id') | string == p.job_id | string }}>{{ job_label(p.job_title, p.job_company) }}</option>{% endfor %}<option value="none"{{ ' selected' if lf.get('job_id') == 'none' }}>No job</option></select>{% elif one_job %}<input type="hidden" name="job_id" value="{{ one_job }}">{% endif %}{% endmacro %}
+  <div class="sec-head flush" id="timeline">
+    <h2>Timeline</h2>
+    <div class="actions-inline">
+      <button class="btn small" type="button" data-opens="note-form" aria-controls="note-form" aria-expanded="{{ 'true' if open_form == 'note-form' else 'false' }}">Add note</button>
+      <button class="btn small" type="button" data-opens="iv-form" aria-controls="iv-form" aria-expanded="{{ 'true' if open_form == 'iv-form' else 'false' }}">Log interview</button>
+    </div>
+  </div>
+  {% if (request.state.flash or {}).get('error') %}<p class="error">{{ request.state.flash.get('error') }}</p>{% endif %}
   {% if log_error %}<p class="error" id="log-error" role="alert" tabindex="-1" autofocus>{{ log_error }}</p>{% endif %}
-  <form method="post" action="/candidates/{{ c.id }}/log" class="logform">
-    <select name="kind" aria-label="Kind of timeline entry">{% for k in kinds %}<option value="{{ k }}"{{ ' selected' if lf.get('kind') == k }}>{{ k | capitalize }}</option>{% endfor %}</select>
-    <input type="text" name="body" value="{{ lf.get('body', '') }}" placeholder="What happened? For an interview, the session, like Onsite: coding" aria-label="What happened (new timeline entry)" data-count-limit="{{ summary_limit }}" aria-describedby="iv-limit">
-    <input type="datetime-local" name="at" value="{{ lf.get('at', '') }}" data-all-day-input aria-label="When (leave blank for now, but an interview needs a time)" title="When (leave blank for now). An interview needs a date and a time."><input type="text" name="tz" value="{{ lf.get('tz', '') }}" list="zone-list" autocomplete="off" placeholder="{{ local_zone() or 'My time zone' }} (mine)" aria-label="Time zone of that time, blank is mine" title="The time zone the date and time are in. Type a city or zone name, like Asia/Dubai." size="18"><label class="followup"><input type="checkbox" name="all_day" value="1" data-all-day> All day</label>
-    {% if c.pipelines %}<select name="job_id" aria-label="Job for this timeline entry">{% if c.pipelines | length > 1 %}<option value=""{{ ' selected' if not lf.get('job_id') }}>Pick a job (needed for an interview)</option>{% endif %}{% for p in c.pipelines %}<option value="{{ p.job_id }}"{{ ' selected' if ((lf.get('job_id') | string == p.job_id | string) if lf.get('job_id') else (c.pipelines | length == 1)) }}>{{ job_label(p.job_title, p.job_company) }}</option>{% endfor %}<option value="none"{{ ' selected' if lf.get('job_id') == 'none' }}>No job (won't show in any job's updates)</option></select>{% endif %}
-    <label class="followup">Follow up on <input type="date" name="follow_up" value="{{ lf.get('follow_up', '') }}" aria-label="Follow up on (optional)" title="Optional. Adds a follow-up to Today on this day."></label>
-    <details class="iv-extras fine" style="flex-basis:100%"{{ ' open' if lf.get('interviewer') or lf.get('minutes') or lf.get('candidate_tz') or lf.get('interviewer_tz') or lf.get('interviewer_email') or lf.get('interviewer_hours') }}>
-      <summary>Interview details (who runs it, how long, time zones)</summary>
-      <div class="logform">
-        <input type="text" name="interviewer" value="{{ lf.get('interviewer', '') }}" placeholder="Interviewer (names separated by commas)" aria-label="Interviewer (names separated by commas) for a new interview" maxlength="200">
-        <input type="email" name="interviewer_email" value="{{ lf.get('interviewer_email', '') }}" placeholder="Their email (saved for invites)" aria-label="Their email (saved for invites)" maxlength="200">
-        <input type="number" name="minutes" value="{{ lf.get('minutes', '') }}" min="10" max="480" placeholder="Length (min)" aria-label="Length (min) of a new interview" style="width:9rem">
-        <label class="followup">Interviewer's zone <input type="text" name="interviewer_tz" value="{{ lf.get('interviewer_tz', '') }}" list="zone-list" autocomplete="off" placeholder="Same as mine" size="18"></label>
-        <label class="followup">Interviewer's working hours <input type="text" name="interviewer_hours" value="{{ lf.get('interviewer_hours', '') }}" autocomplete="off" placeholder="9-17" size="8" pattern="\s*\d{1,2}\s*(-|to|until)\s*\d{1,2}\s*" title="Start hour, then end hour, 24-hour clock, like 9-17. Used when planning a loop."></label>
-        <label class="followup">Candidate's zone <input type="text" name="candidate_tz" value="{{ lf.get('candidate_tz', '') }}" list="zone-list" autocomplete="off" placeholder="{{ ('Saved: ' ~ c_zone) if c_zone else 'Same as mine' }}" size="18"></label>
-      </div>
-      <p class="fine">For an interview, invites and calendar files show each person the time on their own clock. A zone you pick is remembered for that person. Type a city or zone name, like Asia/Dubai or Europe/Warsaw, and pick from the list.</p>
-    </details>
-    <button class="btn small primary" type="submit">Add</button>
-    <p class="fine" id="iv-limit" style="flex-basis:100%">For an interview, the note can be up to {{ summary_limit }} characters: the session name, like Onsite: coding. <span data-count-note></span></p>
+  {% set note_lf = lf if open_form == 'note-form' else {} %}
+  <form method="post" action="/candidates/{{ c.id }}/log" class="panel log-panel" id="note-form"{{ ' hidden' if open_form != 'note-form' }}>
+    <textarea name="body" rows="4" placeholder="What happened?" aria-label="What happened">{{ note_lf.get('body', '') }}</textarea>
+    <div class="toolbar">
+      <select class="small" name="kind" aria-label="Kind of entry">{% for k in kinds if k != 'interview' %}<option value="{{ k }}"{{ ' selected' if note_lf.get('kind') == k }}>{{ k | capitalize }}</option>{% endfor %}</select>
+      <label class="inline-label">On <input class="small" type="date" name="at" value="{{ note_lf.get('at') or today }}" max="{{ today }}"></label>
+      <label class="inline-label">Follow up <input class="small" type="date" name="follow_up" value="{{ note_lf.get('follow_up', '') }}" min="{{ today }}" aria-label="Follow up on (optional)"></label>
+      {{ job_pick("Job for this note") }}
+      <span class="actions-inline end"><button class="btn small ghost" type="button" data-closes>Cancel</button><button class="btn small primary" type="submit">Save note</button></span>
+    </div>
+  </form>
+  {% set iv_lf = lf if open_form == 'iv-form' else {} %}
+  <form method="post" action="/candidates/{{ c.id }}/log" class="panel log-panel" id="iv-form"{{ ' hidden' if open_form != 'iv-form' }}>
+    <input type="hidden" name="kind" value="interview">
+    <div class="form">
+      <label class="wide">Session <input type="text" name="body" value="{{ iv_lf.get('body', '') }}" placeholder="Onsite: coding" data-count-limit="{{ summary_limit }}"><span class="fine" data-count-note aria-live="polite"></span></label>
+      <label>When <input type="datetime-local" name="at" value="{{ iv_lf.get('at', '') }}" required></label>
+      <label>Length (minutes) <input type="number" name="minutes" value="{{ iv_lf.get('minutes') or 45 }}" min="10" max="480"></label>
+      <label class="wide">Interviewers <input type="text" name="interviewer" value="{{ iv_lf.get('interviewer', '') }}" placeholder="Priya Nair, Sam Okoye" maxlength="200"></label>
+    </div>
+    <div class="toolbar">
+      {{ job_pick("Job for this interview") }}
+      <span class="actions-inline end"><button class="btn small ghost" type="button" data-closes>Cancel</button><button class="btn small primary" type="submit">Save interview</button></span>
+    </div>
   </form>
   {{ zone_list() }}
   {% if c.timeline %}
@@ -117,7 +83,7 @@
       {% set ivnote = interview_note(ivd) %}{% if ivnote %}<div class="fine">How it went: {{ ivnote }}</div>{% endif %}
       {% for f in ivd.feedback or [] %}<div class="fine">Feedback from {{ f.by or 'an interviewer' }}{% if feedback_unlisted(t, f.by) %} ({{ unlisted_label }}, not counted in the result){% endif %}: {{ f.text }}</div>{% endfor %}
       {% if t.kind == 'interview' and t.status != 'cancelled' %}<div class="fine"><a class="link small" href="/candidates/{{ c.id }}/interviews/{{ t.id }}.ics" download title="Downloads a calendar file you can open in your own calendar app.">Add to calendar</a></div>{% endif %}
-      {% if not t.struck %}<details class="iv-edit" id="iv-{{ t.id }}" {{ 'open' if request.query_params.get('iv') == t.id | string }}><summary class="small">Reschedule, cancel, record how it went or add feedback</summary>
+      {% if not t.struck %}<details class="iv-edit" id="iv-{{ t.id }}" {{ 'open' if request.query_params.get('iv') == t.id | string }}><summary class="small">Edit interview</summary>
         <form method="post" action="/candidates/{{ c.id }}/interviews/{{ t.id }}" class="inline">
           <input type="hidden" name="op" value="reschedule">
           <input type="datetime-local" name="at" value="{{ t.at | local('%Y-%m-%dT%H:%M') }}" aria-label="New date and time for {{ t.body or 'this session' }}" required><input type="text" name="tz" value="{{ lf.get('tz', '') }}" list="zone-list" autocomplete="off" placeholder="{{ local_zone() or 'My time zone' }} (mine)" aria-label="Time zone for the new time of {{ t.body or 'this session' }}, blank is mine" size="18">
@@ -156,14 +122,66 @@
       {% elif t.struck %}<div class="fine">Struck out. Reports, search and your AI app leave it out. <form method="post" action="/candidates/{{ c.id }}/timeline/{{ t.id }}/unstrike" class="inline"><button class="link small" type="submit">Put back</button></form></div>{% endif %}</li>
     {% endfor %}
   </ul>
-  {% else %}<p class="none">Nothing logged yet. Notes, calls, emails and stage changes show up here.</p>{% endif %}
+  {% endif %}
+</div>
+<aside class="side">
+  <section class="panel profile-summary">
+    {% if c.about %}<p class="about">{{ c.about }}</p>{% endif %}
+    {{ chips(c.tags, hl=hl, base={}, pos_of=hl_pos, add_only=True) }}
+    {% if c.private_tags %}<p class="fine private-tags" id="private-tags"><strong>Private tags</strong> {% for t in c.private_tags %}<a class="chip" href="/candidates?tag={{ t | urlencode }}" title="Only on this computer. Show everyone with this tag.">{{ t }}</a>{% endfor %}</p>{% endif %}
+    <dl class="facts">
+      {% if c.email %}<dt>Email</dt><dd><a href="mailto:{{ c.email }}">{{ c.email }}</a></dd>{% endif %}
+      {% if c.other_emails %}<dt>Other emails</dt><dd>{% for e in c.other_emails %}<a href="mailto:{{ e }}">{{ e }}</a>{{ ', ' if not loop.last }}{% endfor %}</dd>{% endif %}
+      {% if c.phone %}<dt>Phone</dt><dd>{{ c.phone }}</dd>{% endif %}
+      {% if c.linkedin_url %}<dt>{{ c.linkedin_url | profile_label }}</dt><dd><a href="{{ c.linkedin_url }}" target="_blank" rel="noopener noreferrer">{{ c.linkedin_url | replace('https://', '') | replace('www.', '') }}<span class="sr-only"> (opens in a new tab)</span></a></dd>{% endif %}
+      {% if c.website %}<dt>Website</dt><dd>{% if c.website.startswith('http') %}<a href="{{ c.website }}" target="_blank" rel="noopener noreferrer">{{ c.website }}<span class="sr-only"> (opens in a new tab)</span></a>{% else %}{{ c.website }}{% endif %}</dd>{% endif %}
+      {% for u in c.links or [] %}<dt>{{ u | link_label }}</dt><dd><a href="{{ u }}" target="_blank" rel="noopener noreferrer">{{ u | replace('https://', '') | replace('http://', '') | replace('www.', '') }}<span class="sr-only"> (opens in a new tab)</span></a></dd>{% endfor %}
+      <dt>Contacted</dt><dd class="contact-line"><span title="{{ c.last_contacted_at | date if c.last_contacted_at else '' }}">{{ (c.last_contacted_at | ago | capitalize) if c.last_contacted_at else 'Never' }}</span> · <form method="post" action="/candidates/{{ c.id }}/contacted" class="inline"><button class="link small" type="submit" aria-label="I contacted them today">Today</button></form></dd>
+      {% if c.source %}<dt>Source</dt><dd>{{ c.source }}</dd>{% endif %}
+      <dt>Updated</dt><dd>{{ c.updated_at | local('%b %-d, %Y') }}</dd>
+      <dt>Added</dt><dd>{{ c.created_at | local('%b %-d, %Y') }}</dd>
+    </dl>
+  </section>
 
-  <h2 id="refresh">Refresh with AI</h2>
-  <p class="fine">Ask Claude to look up their current role and update this profile.</p>
-  {{ recipe_buttons(refresh_prompt, "Refresh with AI") }}
+  {% if c.work_history %}
+  <section class="panel">
+  <h2>Work history</h2>
+  <ul class="history">
+    {% for w in c.work_history %}<li><strong>{{ w.title or 'Role' }}</strong>{% if w.company %} at {{ w.company }}{% endif %}{% if w.start or w.end %} <span class="muted">{{ w.start or '' }} to {{ w.end or 'now' }}</span>{% endif %}{% if w.summary %}<div class="fine">{{ w.summary }}</div>{% endif %}</li>{% endfor %}
+  </ul>
+  </section>
+  {% endif %}
+
+  <section class="panel" id="jobs">
+  <h2>Jobs</h2>
+  {% if c.pipelines %}
+  <ul class="jobstages">
+    {% for p in c.pipelines %}
+    <li>
+      <span><a href="/jobs/{{ p.job_id }}">{{ p.job_title }}</a><span class="fine sub2">{% if p.job_company %}{{ p.job_company }} · {% endif %}{% set n = p.stage_changed_at | days_short | replace('d', '') | int %}{{ n }} day{{ '' if n == 1 else 's' }}</span>
+        {% with on = offers_of(c.id).get(p.job_id) %}{% include "_offer_note.html" %}{% endwith %}</span>
+      <form method="post" action="/jobs/{{ p.job_id }}/move" class="inline">
+        <input type="hidden" name="candidate_id" value="{{ c.id }}">
+        <select class="small" name="stage" aria-label="Stage for {{ p.job_title }}" data-autosubmit>
+          {% for s in stages[p.job_id] %}<option {{ 'selected' if s.name | lower == p.stage | lower }}>{{ s.name }}</option>{% endfor %}
+        </select>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if other_jobs %}
+  <details class="menu-wrap add-to-job">
+    <summary class="btn small">Add to a job</summary>
+    <ul class="menu">{% for j in other_jobs %}<li><form method="post" action="/candidates/{{ c.id }}/jobs"><input type="hidden" name="job_id" value="{{ j.id }}"><button type="submit">{{ j.title }}{% if j.company or j.hint %} <span class="muted">{{ j.company or '' }}{% if j.hint %} {{ j.hint }}{% endif %}</span>{% endif %}</button></form></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+  </section>
 
   <form method="post" action="/candidates/{{ c.id }}/delete" data-confirm="Delete {{ c.name }}? This also removes their timeline and job stages, and can't be undone. Copies stay in automatic backups until they roll off.">
     <button class="link danger" type="submit">Delete candidate</button>
   </form>
+</aside>
+</div>
 </article>
 {% endblock %}

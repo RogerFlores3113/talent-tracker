@@ -130,9 +130,9 @@ def test_decide_warns_before_offer_or_reject_and_can_add_nudge_todos(store):
     client = local_client(store)
     r = client.post(f"/jobs/{jid}/decide", data={"offer": dana, "pass": [omar]}, follow_redirects=False)
     page = client.get(f"/jobs/{jid}/decide").text
-    assert r.status_code == 200 and "Before you record this" in r.text
+    assert r.status_code == 200 and 'id="warn"' in r.text and "Still missing" in r.text
     assert "Dana Cho: Tia Brandt still owes feedback" in r.text and "Omar Ali: Sam Okoye still owes feedback" in r.text
-    assert "Before you record this" not in page  # nothing was recorded, and a plain page has no warning
+    assert 'id="warn"' not in page  # nothing was recorded, and a plain page has no warning
     assert {p["stage"] for p in store.pipeline(jid)} == {"Interviews"}
     r = client.post(f"/jobs/{jid}/decide", data={"offer": dana, "pass": [omar], "confirmed": "1", "nudge": "1",
                                                   "reason": "Not a fit"}, follow_redirects=False)
@@ -251,7 +251,7 @@ def test_loop_page_template_form_plan_and_book(store, chicago):
     dana = _person(store, jid, "Dana Cho")
     client = local_client(store)
     r = client.post(f"/jobs/{jid}/loop/template", data={"sessions": TEMPLATE, "hours": "9-17"}, follow_redirects=False)
-    assert "Saved the loop template: 3 sessions" in flash_of(r)
+    assert "Saved the interview plan: 3 sessions" in flash_of(r)
     r = client.post(f"/jobs/{jid}/loop/template", data={"sessions": "Quick | 5", "hours": "9-17"}, follow_redirects=False)
     assert "15 to 240" in flash_of(r, "flash_error")
     html = client.get(f"/jobs/{jid}/loop?candidate={dana}&start={MONDAY}").text
