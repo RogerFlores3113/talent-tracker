@@ -4,6 +4,8 @@ All notable changes to Talent Search. Newest first.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-29
+
 ### Look
 - AI buttons are solid violet, a color nothing else uses, so buttons that hand work to your AI app stand out. Main buttons are a solid color instead of a gradient.
 - Buttons, search boxes, text boxes and menus are all the same height and shape, so a row of them lines up.
