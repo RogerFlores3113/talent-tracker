@@ -151,8 +151,14 @@ def test_one_status_update_for_the_app_and_the_ai(store):
     assert "1 candidate in process, none hired yet." in left and "out." not in left  # counts cover who's shown
     mcp_left = call(build_server(store), "job_pipeline", job_id=job["id"], omit_stages=["Sourced", "Rejected"])
     assert re.sub(r"\nOpen in Talent Search:.*$", "", mcp_left.content[0].text, flags=re.S) == left
-    page = local_client(store).get(f"/jobs/{job['id']}?omit=Sourced&omit=Rejected").text
-    assert 'name="omit" value="Sourced" checked' in page and "Bo Li (today)" not in page
+    # The Leave out choice is on Edit job; the job header's Copy client update copies the text without them.
+    c = local_client(store)
+    r = c.post(f"/jobs/{job['id']}/omit", data={"omit": ["Sourced", "Rejected"]}, follow_redirects=False)
+    assert r.headers["location"].startswith(f"/jobs/{job['id']}/edit") and r.headers["location"].endswith("#omit")
+    edit = c.get(f"/jobs/{job['id']}/edit").text
+    assert re.search(r'name="omit" value="Sourced"[^>]*\bchecked\b', edit)
+    copy = re.search(r'data-copy-text="([^"]*)"', c.get(f"/jobs/{job['id']}").text).group(1)
+    assert "Ana Ruiz" in copy and "Bo Li" not in copy and "Lee Park" not in copy
 
 
 def test_old_moves_are_not_changes_and_placed_wording(store):
@@ -182,8 +188,13 @@ def test_status_digest_on_jobs_page_and_in_mcp(store):
     assert structured(only)["companies"][0]["company"] == "Ramp"
     assert "No open jobs for Zed." in text(call(build_server(store), "status_digest", company="Zed"))
     c = local_client(store)
-    page = c.get("/companies").text
-    assert "Where each client stands" in page and "Copy status for all open jobs" in page and "Copy status for Acme" in page
+    # Copy status update (all open jobs) sits on Clients; one company's update is on its client page.
+    page = c.get("/clients").text
+    copy = re.search(r'data-copy-text="([^"]*)"[^>]*>Copy status update<', page)
+    assert copy and "Backend, Acme" in copy.group(1) and "SRE, Ramp" in copy.group(1)
+    acme = c.get("/clients/acme").text
+    assert 'id="report-text"' in acme and 'data-copy-from="report-text"' in acme and "Backend" in acme
+    assert "Copy status" not in c.get("/companies").text
     jobs = c.get("/jobs").text
     assert "Where each client stands" not in jobs and "Copy status" not in jobs and 'action="/jobs/wording"' not in jobs
 
@@ -343,7 +354,7 @@ def test_add_todo_on_today_and_the_job_page(store):
     job, _ = _setup(store)
     c = local_client(store)
     home = c.get("/").text
-    assert 'action="/actions/todo"' in home and "Add to-do" in home
+    assert 'action="/actions/todo"' in home and 'placeholder="Add a to-do"' in home
     r = c.post("/actions/todo", data={"text": "Send Acme the weekly update", "job_id": str(job["id"])},
                follow_redirects=False)
     assert _msg(r) == "To-do added."
@@ -352,7 +363,8 @@ def test_add_todo_on_today_and_the_job_page(store):
                follow_redirects=False)
     assert "shows on Today from" in _msg(r)
     page = c.get(f"/jobs/{job['id']}").text
-    assert "Send Acme the weekly update" in page and "Invoice Acme" in page and "To-dos for this job" in page
+    assert "Send Acme the weekly update" in page and "Invoice Acme" in page and 'id="todos"' in page
+    assert f'<input type="hidden" name="job_id" value="{job["id"]}">' in page.split('id="todos"')[1]
     rows = [i for i in actions.action_items(store)["items"] if i["kind"] == "suggestion"]
     assert [i["title"] for i in rows] == ["Send Acme the weekly update"] and rows[0]["href"] == f"/jobs/{job['id']}"
     r = c.post("/actions/todo", data={"text": "  "}, follow_redirects=False)
@@ -386,14 +398,20 @@ def test_sample_badge_on_today_rows(store):
     load_sample_data(store)
     people, _ = sample_ids(store)
     home = local_client(store).get("/").text
+    # Demo data is marked once, by the banner at the top of Today, not with a badge on every row.
+    assert people and home.count('class="demo-banner"') == 1 and "You're looking at demo data." in home
     today = home.split('class="today"')[1].split("</section>")[0]
-    assert "badge sample" in today and people
+    assert "badge sample" not in today
+    c = local_client(store)
+    c.post("/sample-data/clear", follow_redirects=False)
+    assert 'class="demo-banner"' not in c.get("/").text
 
 
 # ------------------------------------------------------------- 7. chat view
-def test_in_chat_board_dims_closed_columns_and_counts():
-    html = view_html("pipeline")
-    assert '" closed"' in html and "in the running" in html and ".col.closed{opacity" in html
+def test_in_chat_job_view_marks_who_left_and_grays_people_out():
+    html = view_html("pipeline")  # the old name opens the Jobs view
+    assert html == view_html("jobs")
+    assert "p.out?" in html and "\\u2715" in html and ".tl .dot.dim" in html and '"aria-pressed"' in html
 
 
 # ---------------------------------------------------------- 8. out reasons
@@ -402,7 +420,9 @@ def test_out_stage_reason_goes_on_the_timeline(store):
     store.add_to_pipeline(ana, job["id"], "Screening")
     c = local_client(store)
     page = c.get(f"/jobs/{job['id']}").text
-    assert "data-out=1" in page and "Pick a reason" in page
+    # The card's ⋯ menu opens the reasons inline for an out stage.
+    assert '<details class="why"><summary>Rejected…</summary>' in page
+    assert 'name="notes" value="Reason: Not a fit"' in page and ">No reason<" in page
     c.post(f"/jobs/{job['id']}/move", data={"candidate_id": str(ana), "stage": "Rejected",
                                              "notes": "Reason: Not a fit"}, headers={"HX-Request": "true"})
     assert store.candidate_pipelines(ana)[0]["stage"] == "Rejected"

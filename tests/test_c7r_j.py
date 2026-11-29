@@ -85,7 +85,7 @@ def test_waits_count_from_the_import_day_unless_unticked(store):
 
 def test_settings_page_saves_the_import_day_choice(store):
     c = local_client(store)
-    assert "Count waits from my import day" in c.get("/settings").text
+    assert "Count waits from the import day" in c.get("/settings").text
     c.post("/settings", data={"flags_shown": "1", "chase_from_import": "1"}, follow_redirects=False)
     assert chase.from_import_day(store) is True
     c.post("/settings", data={"flags_shown": "1"}, follow_redirects=False)

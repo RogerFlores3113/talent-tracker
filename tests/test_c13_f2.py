@@ -207,7 +207,8 @@ def test_no_cap_line_when_everything_fits(store):
 
 def test_settings_label_has_the_count(store):
     seed(store)
-    assert "Export all 3 people as xlsx" in local_client(store).get("/settings").text
+    # Settings, Your data, Export ▾ menu
+    assert '<a href="/export.xlsx">Everyone as xlsx (3)</a>' in local_client(store).get("/settings").text
 
 
 # ---------------------------------------------------------------- 9. the CSV beside the xlsx

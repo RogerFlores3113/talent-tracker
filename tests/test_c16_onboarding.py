@@ -72,7 +72,10 @@ def test_candidates_empty_state_has_next_steps(store):
 
 def test_settings_theme_note_says_claude_need_not_restart(store):
     html = local_client(store).get("/settings").text
-    assert "You don't need to quit Claude" in html
+    # the redesign cut the theme note (no instruction text); the picker itself saves as you choose
+    look = html.split('id="look"', 1)[1].split("</section>", 1)[0]
+    assert "quit Claude" not in look and look.count('form="settings-main" data-theme-pick') == 5
+    assert '<strong>Sunset to forest</strong><span class="fine">Light or dark</span>' in look
 
 
 def test_bulk_bar_folds_until_someone_is_ticked(store):

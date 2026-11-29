@@ -39,7 +39,7 @@ def test_tools_are_listed_and_none_delete(store):
     # Product decision: the AI may never delete a candidate, job or record.
     assert not [n for n in tools if "delete" in n or "remove" in n]
     for name, view in (("get_candidate", "people"), ("search_candidates", "people"),
-                       ("job_pipeline", "pipeline-board"), ("list_action_items", "action-items")):
+                       ("job_pipeline", "jobs"), ("list_action_items", "agenda")):
         meta = tools[name].meta or {}
         assert meta["ui"]["resourceUri"].endswith(view + ".html"), name
 

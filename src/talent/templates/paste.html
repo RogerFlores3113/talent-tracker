@@ -2,23 +2,14 @@
 {% from "_macros.html" import recipe_buttons %}
 {% block title %}Paste a profile · Talent Search{% endblock %}
 {% block body %}
-<h1>Paste a resume or profile</h1>
-<p class="lead">Copy the text from a LinkedIn page, a resume or an email and paste it here.</p>
+{% set add_tab = 'paste' %}{% include "_add_head.html" %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <form method="post" action="/paste" class="stack">
   <label for="paste-text" class="sr-only">Resume or profile text to paste</label>
   <textarea id="paste-text" name="text" rows="14" placeholder="Paste here">{{ text }}</textarea>
-  <div class="choice-row">
-    <section class="option static">
-      <strong>Quick fill, on this computer</strong>
-      <span>Finds the name, email, phone, links, title, company, location, skills and work history. You check it before it's saved. Nothing leaves your computer.</span>
-      <button class="btn primary" type="submit">Fill the form</button>
-    </section>
-    <section class="option static">
-      <strong>Let Claude do it</strong>
-      <span>Fills every field, including skills and work history. The text goes to your AI app.</span>
-      {{ recipe_buttons(prompt, "Do it with AI", fill="paste-text") }}
-    </section>
+  <div class="actions-inline">
+    <button class="btn primary" type="submit" title="On this computer. You check it before it's saved.">Fill the form</button>
+    {{ recipe_buttons(prompt, "Fill it with AI", fill="paste-text") }}
   </div>
 </form>
 {% endblock %}

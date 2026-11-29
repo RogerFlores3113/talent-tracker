@@ -27,13 +27,13 @@ class Recipe:
 
 
 RECIPES: tuple[Recipe, ...] = (
-    Recipe("plan_my_day", "Plan my day", "Go through today's action items and suggest what to do first."),
-    Recipe("source_for_job", "Source candidates for a job", "Find people who fit a job and save the good ones."),
-    Recipe("save_from_linkedin", "Save someone from LinkedIn", "Paste a LinkedIn link and save that person."),
-    Recipe("save_from_text", "Save from a resume or profile", "Paste any profile text and let the AI fill the fields."),
-    Recipe("log_recent_emails", "Log recent emails", "Read your recent email with candidates and log it on their timelines."),
-    Recipe("log_calendar_interviews", "Log interviews from your calendar", "Add this week's interviews to each candidate."),
-    Recipe("refresh_stale", "Refresh stale profiles", "Update candidates whose details are months old."),
+    Recipe("plan_my_day", "Plan my day", "Sort today's to-dos into what to do first."),
+    Recipe("source_for_job", "Source for a job", "Find people who fit a job and add them to its Shortlist."),
+    Recipe("save_from_linkedin", "Save from LinkedIn", "Paste a profile link and save that person."),
+    Recipe("save_from_text", "Save from a resume", "Paste any profile text and fill the fields."),
+    Recipe("log_recent_emails", "Log recent emails", "Add this week's candidate emails to their timelines."),
+    Recipe("log_calendar_interviews", "Log interviews", "Add this week's calendar interviews to each person."),
+    Recipe("refresh_stale", "Refresh old profiles", "Update people whose details are months old."),
 )
 BY_KEY = {r.key: r for r in RECIPES}
 

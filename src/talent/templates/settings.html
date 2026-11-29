@@ -4,242 +4,145 @@
 {% block bodyclass %}wide{% endblock %}
 {% block body %}
 <h1>Settings</h1>
-{% set sections = [('look', 'Look'), ('today', 'Today'), ('hiring-for', 'Who you hire for'), ('pipeline-view', 'Pipeline view'),
-  ('site-guards', 'Site guards'), ('data', 'Your data'), ('time-zone', 'Your time zone'), ('private-tags', 'Private tags'),
-  ('skill-names', 'Skill names'), ('backups', 'Backups'), ('cautious', 'Cautious mode'), ('ai-apps', 'AI apps'),
-  ('updates', 'Updates'), ('tour', 'Tour'), ('demo-data', 'Demo data')] %}
+{% set sections = [('look', 'Look'), ('ai-apps', 'AI apps'), ('today', 'Today'), ('hiring-for', 'You hire for'),
+  ('time-zone', 'Time zone'), ('data', 'Your data'), ('tags', 'Tags and skills'), ('updates', 'Updates'), ('demo-data', 'Tour and demo data')] %}
+{#- Each group of settings posts to its own address; the controls sit in the sections below and name their form. -#}
+<form method="post" action="/settings" id="settings-main" data-settings-form><input type="hidden" name="flags_shown" value="1">{% if s.pipeline_view %}<input type="hidden" name="pipeline_view" value="{{ s.pipeline_view }}">{% endif %}</form>
+<form method="post" action="/settings/cautious" id="settings-cautious" data-settings-form></form>
+<form method="post" action="/settings/ai-apps" id="settings-ai-apps" data-settings-form><input type="hidden" name="hired_shown" value="1"></form>
+<form method="post" action="/settings/time-zone" id="settings-zone" data-settings-form></form>
+<form method="post" action="/settings/updates" id="settings-updates" data-settings-form></form>
 <div class="settings-layout">
 <nav class="settings-index" aria-label="Settings sections">
   <ul>{% for id, label in sections %}<li><a href="#{{ id }}">{{ label }}</a></li>{% endfor %}</ul>
 </nav>
-<div class="settings-body">
+<div class="settings-body stack">
 {% if saved %}<p class="flash" role="status">Saved.</p>{% endif %}
 {% if errors %}<p class="flash warn" role="alert">Nothing was saved. Fix the highlighted number{{ 's' if errors | length > 1 }}.</p>{% endif %}
-<form method="post" action="/settings" class="stack" id="settings-main" data-settings-form>
-  <section class="panel" id="look">
-    <h2>Look</h2>
-    <p class="fine">Pick the colors. The page changes as you choose. The views your AI app shows in Claude use the new colors the next time it shows one. You don't need to quit Claude.</p>
-    <p class="fine">Sunset to forest and Classic go dark when your computer is in dark mode.</p>
-    <div class="theme-grid" role="radiogroup" aria-label="Color theme">
-      {% for value, name, blurb in themes %}
-      <label class="theme-card" data-t="{{ value }}"><input type="radio" name="theme" value="{{ value }}" data-theme-pick {{ 'checked' if theme() == value }}>
-        <span class="sw"><span class="chip-bar{{ ' split' if value in ('sunset', 'classic') }}"></span><strong>{{ name }}</strong><span class="fine">{{ blurb }}</span></span></label>
-      {% endfor %}
-    </div>
-  </section>
-  <section class="panel" id="today">
-    <h2>What shows on Today</h2>
-    <p class="fine">Pick which cards Today shows, and how many days pass before someone is flagged as waiting too long.</p>
-    <input type="hidden" name="flags_shown" value="1">
-    {% for key, label, help in flags %}
-    <label class="check"><input type="checkbox" name="{{ key }}" value="1" {{ 'checked' if s[key] == '1' }}>
-      <span><strong>{{ label }}</strong> <span class="fine">{{ help }}</span></span></label>
+
+<section class="panel" id="look">
+  <h2>Look</h2>
+  <div class="theme-grid" role="radiogroup" aria-label="Color theme">
+    {% for value, name, blurb in themes %}
+    <label class="theme-card" data-t="{{ value }}"><input type="radio" name="theme" value="{{ value }}" form="settings-main" data-theme-pick {{ 'checked' if theme() == value }}>
+      <span class="sw"><span class="chip-bar{{ ' split' if value in ('sunset', 'classic') }}"></span><strong>{{ name }}</strong><span class="fine">{{ blurb }}</span></span></label>
     {% endfor %}
-    <label class="check"><input type="checkbox" name="chase_from_import" value="1" {{ 'checked' if chase_import }}>
-      <span><strong>Count waits from my import day for imported people</strong> <span class="fine">Off by default: the stage date in your file starts the wait. Tick this to count from the day you imported instead.</span></span></label>
-    <div class="form three">
-      {% for key, label in thresholds %}
-      <label>{{ label }}<input type="number" name="{{ key }}" min="1" max="9999" value="{{ s[key] }}"{% if errors[key] %} aria-invalid="true" aria-describedby="err-{{ key }}"{% endif %}>
-        {% if errors[key] %}<span class="error" id="err-{{ key }}">{{ errors[key] }}</span>{% endif %}</label>
-      {% endfor %}
-    </div>
-  </section>
-  <section class="panel" id="hiring-for">
-    <h2>Who you hire for</h2>
-    <p class="fine">Are you hiring for your own company or for clients? It sets the wording of status updates and move reasons.</p>
-    <label class="check"><input type="radio" name="hiring_for" value="own" {{ 'checked' if inhouse() }}> <span>My own company <span class="fine">Says "Hiring team passed" and "Where each team stands".</span></span></label>
-    <label class="check"><input type="radio" name="hiring_for" value="clients" {{ 'checked' if not inhouse() }}> <span>Clients <span class="fine">Says "Client passed" and "Status update for the client".</span></span></label>
-  </section>
-  <section class="panel" id="pipeline-view">
-    <h2>Pipeline view</h2>
-    <p class="fine">How the people in a job are laid out: as columns you can drag between, or as a list.</p>
-    {% for v, label in [('board', 'Board, with a column per stage'), ('table', 'Table, grouped by stage')] %}
-    <label class="check"><input type="radio" name="pipeline_view" value="{{ v }}" {{ 'checked' if s.pipeline_view == v }}> <span>{{ label }}</span></label>
-    {% endfor %}
-  </section>
-  <section class="panel" id="site-guards">
-    <h2>Stricter site guards</h2>
-    {% set on_settings = true %}{% include "_site_note.html" %}
-    <label class="check"><input type="checkbox" name="strict_site_guards" value="1" {{ 'checked' if s.strict_site_guards == '1' }}>
-      <span><strong>Stricter site guards</strong> <span class="fine">Off by default.</span></span></label>
-    <p class="fine">Sites on the list: {{ guarded_sites | join(', ') }}.</p>
-    <p class="fine">When this is on, your AI app is told to stay off those sites, and it can add only {{ guard_cap }} new people an hour whose source or profile link is on one of them. It guides and limits your AI app through Talent Search. It can't control what your AI app does elsewhere. People you add yourself (paste, CSV import, the form) are never limited.</p>
-  </section>
-</form>
-
-<section class="panel" id="data">
-  <h2>Your data</h2>
-  <p>Everything is in one file on this computer:</p>
-  <pre class="code">{{ db_file }}</pre>
-  <p class="actions-inline"><a class="btn" href="/backup">Download a backup</a> <a class="btn" href="/export.csv" aria-describedby="full-csv-note">Full CSV for your own records (includes private tags and notes)</a> <a class="btn" href="/export.xlsx">Export all {{ "{:,}".format(candidate_count) }} {{ "person" if candidate_count == 1 else "people" }} as xlsx</a> <a class="btn" href="/import">Import a CSV</a> <a class="btn" href="/candidates/duplicates">Find duplicates</a></p>
-  <p class="fine" id="full-csv-note">The full CSV is your own copy of everything, so it includes your private tags and your notes. Keep it to yourself and do not send it to anyone. To share people, use Share on the Candidates page.</p>
-  <p class="fine">To move to a new computer, copy the backup file into the same folder there and rename it to {{ db_file.rsplit('/', 1)[-1].rsplit('\\', 1)[-1] }}.</p>
-</section>
-
-<section class="panel" id="time-zone">
-  <h2>Your time zone</h2>
-  <p class="fine">Today, timelines, your AI app's replies and times you type use it. Client updates use each client's own zone. Leave it blank to use this computer's ({{ computer_zone() }}){% if shown_zone_name() and not user_zone() %}; for now times show in your company's zone, {{ shown_zone_name() }}, since this computer is on UTC{% endif %}.</p>
-  <form method="post" action="/settings/time-zone" class="inline" id="settings-zone" data-settings-form>
-    <label class="inline-label">Time zone <input type="text" name="time_zone" value="{{ user_zone() or '' }}" list="zone-list" autocomplete="off" placeholder="e.g. America/Chicago or PT" size="26" style="min-width:20em"></label>
-    {{ zone_list() }}
-  </form>
-</section>
-
-<section class="panel" id="private-tags">
-  <h2>Private tags</h2>
-  <p class="fine">Private tags stay on this computer. They never go into shares, exports, client write-ups or anything sent to an AI app. Use them for your own labels, like who sourced someone or a do not call mark. Making a tag private moves it out of Skills for everyone who has it, and a tag on this list stays private when it is saved again, from an import or from your AI app.</p>
-  {% set pv_msg = (request.state.flash or {}).get('private_notice') %}
-  <div id="private-result" role="status" tabindex="-1">{% if pv_msg %}<p class="flash private-result">{{ pv_msg }}</p>
-    {% if request.query_params.get('private_undo') %}<form method="post" action="/settings/private-tags/undo" class="inline"><input type="hidden" name="tag" value="{{ request.query_params.get('private_undo') }}"><button class="btn small" type="submit" aria-label="Undo: make {{ request.query_params.get('private_undo') }} a skill again">Undo</button></form>{% endif %}{% endif %}</div>
-  <h3 id="private-suggested-h">These look like your own labels</h3>
-  {% if private.suggested %}<ul class="items private-suggested" aria-labelledby="private-suggested-h">
-  {% for t in private.suggested %}<li><strong>{{ t.tag }}</strong> <span class="fine">{{ t.count }} {{ 'person' if t.count == 1 else 'people' }}</span>
-    <form method="post" action="/settings/private-tags/make" class="inline"><input type="hidden" name="tag" value="{{ t.tag }}"><button class="btn small" type="submit" aria-label="Make {{ t.tag }} private for {{ t.count }} {{ 'person' if t.count == 1 else 'people' }}">Make private</button></form></li>{% endfor %}
-  </ul>{% if private.suggested_more %}<p class="fine">{{ private.suggested_more }} more look like labels. Find them below.</p>{% endif %}
-  {% else %}<p class="fine">No skill looks like a label right now. Labels often have a colon or an at sign, or words like recruiter, sourced, referral or dnc.</p>{% endif %}
-  <h3 id="private-others-h">Any other tag</h3>
-  <form method="get" action="/settings#private-others-h" class="inline-form" role="search">
-    <label class="inline-label">Find a tag <input type="search" name="private_q" value="{{ private.q }}" autocomplete="off"></label>
-    <button class="btn small" type="submit">Search tags</button>
-  </form>
-  {% if private.others %}<ul class="items private-others" aria-labelledby="private-others-h">
-  {% for t in private.others %}<li><strong>{{ t.tag }}</strong> <span class="fine">{{ t.count }} {{ 'person' if t.count == 1 else 'people' }}</span>
-    <form method="post" action="/settings/private-tags/make" class="inline"><input type="hidden" name="tag" value="{{ t.tag }}"><button class="btn small" type="submit" aria-label="Make {{ t.tag }} private for {{ t.count }} {{ 'person' if t.count == 1 else 'people' }}">Make private</button></form></li>{% endfor %}
-  </ul>
-  {% if private.pages > 1 %}<p class="fine" role="navigation" aria-label="Tag pages">Page {{ private.page }} of {{ private.pages }} ({{ private.others_total }} tags).
-    {% if private.page > 1 %}<a href="/settings?private_q={{ private.q | urlencode }}&amp;private_page={{ private.page - 1 }}#private-others-h">Previous page</a>{% endif %}
-    {% if private.page < private.pages %}<a href="/settings?private_q={{ private.q | urlencode }}&amp;private_page={{ private.page + 1 }}#private-others-h">Next page</a>{% endif %}</p>{% endif %}
-  {% else %}<p class="fine">{{ 'No tag matches that.' if private.q else 'No other tags.' }}</p>{% endif %}
-  <h3 id="private-mine-h">Your private tags</h3>
-  {% if private.mine %}<ul class="items private-mine" aria-labelledby="private-mine-h">
-  {% for t in private.mine %}<li><strong>{{ t.tag }}</strong> <span class="fine">{{ t.count }} {{ 'person' if t.count == 1 else 'people' }}</span>
-    <form method="post" action="/settings/private-tags/undo" class="inline"><input type="hidden" name="tag" value="{{ t.tag }}"><button class="btn small" type="submit" aria-label="Make {{ t.tag }} a skill again">Make a skill again</button></form></li>{% endfor %}
-  </ul>
-  {% else %}<p class="fine">Nothing is private yet.</p>{% endif %}
-</section>
-
-<section class="panel" id="skill-names">
-  <h2>Skill names</h2>
-  {% set sk_msg = (request.state.flash or {}).get('skill_notice') %}
-  {% if sk_msg %}<h3 class="flash skill-result" id="skill-result" role="status" tabindex="-1" data-focus-here>{{ sk_msg }}</h3>{% endif %}
-  <p class="fine">Some skills are written more than one way, like react and react.js. Treat them as one and search, the skill filter, highlights, counts, compare and spreadsheets count them together. Nobody's saved skills change, and Split puts them back. Nothing is merged unless you press the button.</p>
-  <h3>Look the same</h3>
-  {% if skill_rows %}<ul class="items skill-pairs">
-  {% for g in skill_rows %}{% set label = g.names | join(' / ') %}{% set gi = loop.index %}<li>
-    <form method="post" action="/settings/skill-names/merge" class="inline-form">
-      <span><strong>{{ label }}</strong>, <span class="fine">{% for n in g.names %}{{ g.counts[n] }}{{ ' + ' if not loop.last }}{% endfor %} people{% if g.names | length == 2 %}, {{ g.both }} {{ 'has' if g.both == 1 else 'have' }} both{% endif %}</span></span>
-      {% for n in g.names %}<input type="hidden" name="names" value="{{ n }}">{% endfor %}
-      <fieldset class="keep-pick"><legend class="fine">Name to keep for {{ label }}</legend>
-        {% for n in g.names %}<span class="keep-opt"><input type="radio" id="keep-{{ gi }}-{{ loop.index }}" name="kept" value="{{ n }}" {{ 'checked' if loop.first }}> <label for="keep-{{ gi }}-{{ loop.index }}" class="keep-label">{{ n }}</label></span>{% endfor %}</fieldset>
-      <button class="btn small" type="submit" aria-label="Treat {{ g.names | join(', ') }} as one skill">Treat as one</button>
-      <button class="btn small" type="submit" formaction="/settings/skill-names/reject" aria-label="{{ g.names | join(', ') }} {{ 'are' if g.names | length > 2 else 'are' }} not the same skill">Not the same</button>
-    </form></li>{% endfor %}
-  </ul>
-  {% else %}<p class="fine">No look-alike names right now. Names like react and react.js, engineer and engineering, python and python3, or js and javascript show up here when you have both.</p>{% endif %}
-  <h3>Merge two names yourself</h3>
-  <form method="post" action="/settings/skill-names/merge" class="inline-form" id="skill-type-form">
-    <label class="inline-label">Name to keep <input type="text" name="kept" required autocomplete="off" placeholder="javascript"></label>
-    <label class="inline-label">Also count as that <input type="text" name="alias" required autocomplete="off" placeholder="js"></label>
-    <button class="btn small" type="submit">Treat as one</button>
-  </form>
-  <h3>Treated as one</h3>
-  {% if skill_groups %}<ul class="items skill-groups">
-  {% for g in skill_groups %}<li><strong>{{ g.kept }}</strong> <span class="fine">also counts: {% for a in g.aliases %}{{ a.name }} ({{ a.count }}){{ ', ' if not loop.last }}{% endfor %}. {{ g.people }} {{ 'person' if g.people == 1 else 'people' }} in all.</span>
-    <form method="post" action="/settings/skill-names/split" class="inline"><input type="hidden" name="name" value="{{ g.kept }}"><button class="btn small" type="submit" aria-label="Split {{ g.kept }} from {{ g.aliases | map(attribute='name') | join(', ') }}">Split</button></form></li>{% endfor %}
-  </ul>
-  {% else %}<p class="fine">Nothing is treated as one yet.</p>{% endif %}
-  <h3 id="skill-hidden-h">Hidden suggestions</h3>
-  {% if skill_hidden %}<ul class="items skill-hidden" aria-labelledby="skill-hidden-h">
-  {% for h in skill_hidden %}<li><strong>{{ h.a }} / {{ h.b }}</strong> <span class="fine">you said these are not the same skill.</span>
-    <form method="post" action="/settings/skill-names/unreject" class="inline"><input type="hidden" name="a" value="{{ h.a }}"><input type="hidden" name="b" value="{{ h.b }}"><button class="btn small" type="submit" aria-label="Suggest {{ h.a }} and {{ h.b }} as the same skill again">Suggest again</button></form></li>{% endfor %}
-  </ul>
-  {% else %}<p class="fine">Nothing hidden. When you press Not the same, the pair waits here and you can bring it back.</p>{% endif %}
-</section>
-
-<section class="panel" id="backups">
-  <h2>Automatic backups</h2>
-  <p>Before every import, delete, merge, undo of all AI changes, sample data removal or restore, a full copy of your data is saved here. The newest 10 of each kind are kept and older ones roll off.</p>
-  <pre class="code">{{ backup_folder }}</pre>
-  {% if backup_list %}
-  <p class="fine">Restoring one puts all your data back to how it was then. A fresh backup of your data as it is now is saved first, so you can switch back.</p>
-  <div class="table-wrap"><table class="dense">
-    <thead><tr><th>When</th><th>Why</th><th>People</th><th>Jobs</th><th></th></tr></thead>
-    <tbody>
-    {% for b in backup_list %}
-      <tr>
-        <td>{{ b.when | local }}</td>
-        <td>{{ b.why }}</td>
-        {% if b.ok %}<td>{{ b.people }}</td><td>{{ b.jobs }}</td>
-        <td><form method="post" action="/settings/backups/restore" data-confirm="Restore the backup from {{ b.when | local }}? Your data goes back to how it was then ({{ b.people }} {{ 'person' if b.people == 1 else 'people' }}, {{ b.jobs }} job{{ '' if b.jobs == 1 else 's' }}). Your data as it is now is backed up first."><input type="hidden" name="name" value="{{ b.name }}"><button class="btn" type="submit">Restore this backup</button></form></td>
-        {% else %}<td colspan="3" class="fine">Can't be read</td>{% endif %}
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table></div>
-  {% endif %}
-  {% if backup_count %}
-  <p class="fine">There {{ 'is' if backup_count == 1 else 'are' }} {{ backup_count }} backup{{ '' if backup_count == 1 else 's' }} now. People you deleted are still in the ones taken before the delete. Delete old backups to remove those copies too.</p>
-  <form method="post" action="/settings/backups/delete" data-confirm="Delete all {{ backup_count }} automatic backup{{ '' if backup_count == 1 else 's' }}? Your current data stays. This can't be undone."><button class="btn" type="submit">Delete old backups</button></form>
-  {% else %}<p class="fine">No backups yet.</p>{% endif %}
-</section>
-
-<section class="panel" id="cautious">
-  <h2>Cautious mode</h2>
-  <p>Cautious mode makes your AI app ask you before it makes bigger changes. For example, it can't move someone to Hired until you press Keep on Review.</p>
-  <p class="fine">In detail, when it's on, your AI app's changes to saved details, moves into Hired or out, job and stage changes and closes, the notes, interviews and feedback it logs, interview cancels, new times and outcomes, a client's contacts, a job's hiring manager email (a new one too), marking your own to-dos done, and Mark as sent wait on <a href="/review">Review</a> until you keep or pass them. Filling other empty fields and adding new people still apply straight away. Each AI session can be kept or passed in one go.</p>
-  <p class="fine">Other stage moves, a move to Offer included, are not held unless you turn on Hold every stage move.</p>
-  <form method="post" action="/settings/cautious" class="stack" id="settings-cautious" data-settings-form>
-    <label class="check"><input type="checkbox" name="ai_cautious" value="1" {{ 'checked' if s.ai_cautious == '1' }}>
-      <span><strong>Cautious mode</strong> <span class="fine">Off by default.</span></span></label>
-    <label class="check"><input type="checkbox" name="ai_hold_contacts" value="1" {{ 'checked' if s.ai_hold_contacts == '1' }}>
-      <span><strong>Hold new emails and phones too</strong> <span class="fine">An email or phone your AI app adds to someone saved waits, not only one it replaces.</span></span></label>
-    <label class="check"><input type="checkbox" name="ai_hold_moves" value="1" {{ 'checked' if s.ai_hold_moves == '1' }}>
-      <span><strong>Hold every stage move</strong> <span class="fine">Every stage move waits for your Keep, even a move to Offer. Without this, only moves into Hired or out wait.</span></span></label>
-    <div><a class="btn ghost" href="/review">Review AI changes</a></div>
-  </form>
+  </div>
 </section>
 
 <section class="panel" id="ai-apps">
   <h2>AI apps</h2>
-  <p>Each AI app that connects is listed here, by the name it gives itself. <strong>Read only</strong> apps can search and read but can't change anything. <strong>Suggest only</strong> apps send every change to <a href="/review">Review</a>, and nothing happens until you press Keep. <strong>Trusted</strong> apps can make changes on their own, within the Cautious mode rules above, and you can Undo anything they do. A move to Hired and a job close still wait on Review, unless you turn on the switch below.</p>
   {% if ai_apps %}
-  <form method="post" action="/settings/ai-apps" class="stack" id="settings-ai-apps" data-settings-form>
-    <div class="table-wrap"><table class="table">
-      <thead><tr><th>AI app</th><th>First seen</th><th>Last seen</th><th>Changes made</th><th>What it may do</th></tr></thead>
+  <div class="table-wrap flat"><table class="dense">
+    <thead><tr><th>AI app</th><th>Last seen</th><th>Changes</th><th>What it may do</th></tr></thead>
+    <tbody>
+    {% for a in ai_apps %}
+      <tr>
+        <td>{{ a.name }}{% if a.is_new %} <span class="badge warn">New</span>{% endif %}</td>
+        <td>{{ a.last_seen | ago }}</td>
+        <td>{{ a.writes }}</td>
+        <td><select name="trust_{{ a.id }}" form="settings-ai-apps" aria-label="Trust for {{ a.name }}">{% for k, label in trust_levels.items() %}<option value="{{ k }}" {{ 'selected' if a.trust == k }} title="{{ trust_explain[k] }}">{{ label }}</option>{% endfor %}</select></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="fine">No AI app has connected yet.</p>{% endif %}
+  <div class="actions-inline apps-acts">
+    <a class="btn{{ ' primary' if not ai_apps }}" href="/connect">Connect an AI app</a>
+    <a class="btn" href="/recipes">AI recipes</a>
+    <a class="btn ghost" href="/review">Review AI changes</a>
+  </div>
+  <label class="check"><input type="checkbox" name="ai_cautious" value="1" form="settings-cautious" {{ 'checked' if s.ai_cautious == '1' }}>
+    <span id="cautious"><strong>Ask before big changes</strong> <span class="fine">Moves to Hired or out, and job edits, wait for your OK.</span></span></label>
+  <label class="check" id="site-guards"><input type="checkbox" name="strict_site_guards" value="1" form="settings-main" {{ 'checked' if s.strict_site_guards == '1' }}>
+    <span><strong>Keep AI apps off job sites</strong> <span class="fine">{{ guarded_sites | join(', ') }}.</span></span></label>
+  <details class="more-rules">
+    <summary class="small">More rules</summary>
+    <label class="check"><input type="checkbox" name="ai_hold_contacts" value="1" form="settings-cautious" {{ 'checked' if s.ai_hold_contacts == '1' }}>
+      <span><strong>Ask before new emails and phones</strong> <span class="fine">With Ask before big changes on.</span></span></label>
+    <label class="check"><input type="checkbox" name="ai_hold_moves" value="1" form="settings-cautious" {{ 'checked' if s.ai_hold_moves == '1' }}>
+      <span><strong>Ask before every stage move</strong> <span class="fine">With Ask before big changes on.</span></span></label>
+    <label class="check"><input type="checkbox" name="new_apps" value="suggest" form="settings-ai-apps" {{ 'checked' if new_apps_level == 'suggest' }}>
+      <span><strong>New AI apps start at Suggest only</strong> <span class="fine">Each change waits for your Keep.</span></span></label>
+    <label class="check"><input type="checkbox" name="ai_trusted_hired" value="1" form="settings-ai-apps" {{ 'checked' if s.ai_trusted_hired == '1' }}>
+      <span><strong>Let trusted AI apps mark people Hired and close jobs</strong></span></label>
+  </details>
+</section>
+
+<section class="panel" id="today">
+  <h2>Today</h2>
+  {% for key, label, help in flags %}
+  <label class="check"><input type="checkbox" name="{{ key }}" value="1" form="settings-main" {{ 'checked' if s[key] == '1' }}> <span>{{ label }}</span></label>
+  {% endfor %}
+  <label class="check"><input type="checkbox" name="chase_from_import" value="1" form="settings-main" {{ 'checked' if chase_import }}>
+    <span>Count waits from the import day for imported people</span></label>
+  <div class="form three">
+    {% for key, label in thresholds %}
+    <label>{{ label }} <input type="number" name="{{ key }}" form="settings-main" min="1" max="9999" value="{{ s[key] }}"{% if errors[key] %} aria-invalid="true" aria-describedby="err-{{ key }}"{% endif %}>
+      {% if errors[key] %}<span class="error" id="err-{{ key }}">{{ errors[key] }}</span>{% endif %}</label>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="panel" id="hiring-for">
+  <h2>You hire for</h2>
+  <div class="actions-inline">
+    <label class="check"><input type="radio" name="hiring_for" value="clients" form="settings-main" {{ 'checked' if not inhouse() }}> <span>Clients</span></label>
+    <label class="check"><input type="radio" name="hiring_for" value="own" form="settings-main" {{ 'checked' if inhouse() }}> <span>My own company</span></label>
+  </div>
+</section>
+
+<section class="panel" id="time-zone">
+  <h2>Time zone</h2>
+  <input type="text" name="time_zone" form="settings-zone" value="{{ user_zone() or '' }}" list="zone-list" autocomplete="off" placeholder="This computer's ({{ computer_zone() }})" aria-label="Time zone" class="zone-box">
+  {{ zone_list() }}
+  {% if shown_zone_name() and not user_zone() %}<p class="fine">This computer is on UTC, so times show in {{ shown_zone_name() }} for now.</p>{% endif %}
+</section>
+
+<section class="panel" id="data">
+  <h2>Your data</h2>
+  <p class="actions-inline">
+    <a class="btn" href="/backup">Download a backup</a>
+    <details class="menu-wrap"><summary class="btn" aria-label="Export everyone">Export ▾</summary>
+      <ul class="menu">
+        <li><a href="/export.xlsx">Everyone as xlsx ({{ "{:,}".format(candidate_count) }})</a></li>
+        <li><a href="/export.csv" title="Includes your private tags and notes: keep it to yourself">Full CSV with private tags and notes</a></li>
+      </ul></details>
+    <a class="btn" href="/import">Import a CSV</a>
+    <a class="btn" href="/candidates/duplicates">Find duplicates</a>
+  </p>
+  <p class="fine">Saved on this computer in <code>{{ db_file }}</code>. A backup is made before every import, merge or delete.</p>
+  <details id="backups"{{ ' open' if request.query_params.get('notice') or request.query_params.get('flash_error') }}>
+    <summary class="small">Automatic backups {{ backup_count }}</summary>
+    <p class="fine"><code>{{ backup_folder }}</code></p>
+    {% if backup_list %}
+    <div class="table-wrap flat"><table class="dense">
+      <thead><tr><th>When</th><th>Why</th><th>People</th><th>Jobs</th><th><span class="sr-only">Restore</span></th></tr></thead>
       <tbody>
-      {% for a in ai_apps %}
+      {% for b in backup_list %}
         <tr>
-          <td>{{ a.name }} {% if a.is_new %}<span class="badge warn">New</span> {% endif %}<span class="fine">(calls itself this)</span></td>
-          <td>{{ a.first_seen | ago }}</td>
-          <td>{{ a.last_seen | ago }}</td>
-          <td>{{ a.writes }}</td>
-          <td><select name="trust_{{ a.id }}" aria-label="Trust for {{ a.name }}">{% for k, label in trust_levels.items() %}<option value="{{ k }}" {{ 'selected' if a.trust == k }} title="{{ trust_explain[k] }}">{{ label }}</option>{% endfor %}</select></td>
+          <td>{{ b.when | local }}</td>
+          <td>{{ b.why }}</td>
+          {% if b.ok %}<td>{{ b.people }}</td><td>{{ b.jobs }}</td>
+          <td><form method="post" action="/settings/backups/restore" data-confirm="Restore the backup from {{ b.when | local }}? Your data goes back to how it was then ({{ b.people }} {{ 'person' if b.people == 1 else 'people' }}, {{ b.jobs }} job{{ '' if b.jobs == 1 else 's' }}). Your data as it is now is backed up first."><input type="hidden" name="name" value="{{ b.name }}"><button class="btn small" type="submit">Restore</button></form></td>
+          {% else %}<td colspan="3" class="fine">Can't be read</td>{% endif %}
         </tr>
       {% endfor %}
       </tbody>
     </table></div>
-    <label class="check"><input type="checkbox" name="new_apps" value="suggest" {{ 'checked' if new_apps_level == 'suggest' }}>
-      <span><strong>New AI apps start at Suggest only</strong> <span class="fine">Tick this to have every new AI app wait for your Keep on each change until you trust it. Left unticked, a new app can make changes as soon as it connects, unless another app here is already set to Read only or Suggest only.</span></span></label>
-    <input type="hidden" name="hired_shown" value="1">
-    <label class="check"><input type="checkbox" name="ai_trusted_hired" value="1" {{ 'checked' if s.ai_trusted_hired == '1' }}>
-      <span><strong>Let trusted AI apps mark people Hired and close jobs</strong> <span class="fine">Off by default, so a move to Hired and a job close wait on Review even for a Trusted app.</span></span></label>
-  </form>
-  {% else %}
-  <p class="fine">No AI app has connected yet. Once one does, it shows up here.</p>
-  <form method="post" action="/settings/ai-apps" class="stack" id="settings-ai-apps" data-settings-form>
-    <label class="check"><input type="checkbox" name="new_apps" value="suggest" {{ 'checked' if new_apps_level == 'suggest' }}>
-      <span><strong>New AI apps start at Suggest only</strong> <span class="fine">Tick this to have every new AI app wait for your Keep on each change until you trust it. Left unticked, a new app can make changes as soon as it connects, unless another app here is already set to Read only or Suggest only.</span></span></label>
-    <input type="hidden" name="hired_shown" value="1">
-    <label class="check"><input type="checkbox" name="ai_trusted_hired" value="1" {{ 'checked' if s.ai_trusted_hired == '1' }}>
-      <span><strong>Let trusted AI apps mark people Hired and close jobs</strong> <span class="fine">Off by default, so a move to Hired and a job close wait on Review even for a Trusted app.</span></span></label>
-  </form>
-  {% endif %}
+    {% endif %}
+    {% if backup_count %}
+    <form method="post" action="/settings/backups/delete" data-confirm="Delete all {{ backup_count }} automatic backup{{ '' if backup_count == 1 else 's' }}? Your current data stays. People you deleted are still in older backups until you do this. This can't be undone."><button class="link small danger" type="submit">Delete old backups</button></form>
+    {% endif %}
+  </details>
 </section>
 
-<section class="panel">
-  <h2>Changes</h2>
-  <p>See every edit to a candidate's details and who made it, plus everything your AI app wrote: people, pipeline moves, jobs, stages and to-dos. Undo any of them, or undo everything your AI app did since a given time.</p>
-  <p class="actions-inline"><a class="btn" href="/changes?who=ai">Review AI changes</a> <a class="btn ghost" href="/changes">All changes</a></p>
+<section class="panel" id="tags">
+  <h2>Tags and skills</h2>
+  <div class="actions-inline">
+    <a class="btn" href="/settings/tags#private-tags">Private tags</a>
+    <a class="btn" href="/settings/tags#skill-names">Merge skill names</a>
+  </div>
 </section>
 
 {% if typesense %}
@@ -251,32 +154,25 @@
 
 <section class="panel" id="updates">
   <h2>Updates</h2>
-  <p>When it starts and every few hours, Talent Search asks GitHub for the number of its newest version and shows a small notice at the bottom right when there is one. It sends nothing about you or your candidates. GitHub sees this computer's internet address, as any website does.</p>
-  <form method="post" action="/settings/updates" class="stack" id="settings-updates" data-settings-form>
-    <label class="check"><input type="checkbox" name="update_check" value="1" {{ 'checked' if s.update_check != '0' }}>
-      <span><strong>Check for new versions</strong> <span class="fine">On by default. Off: Talent Search contacts nothing at all.</span></span></label>
-  </form>
-  <form method="post" action="/update/check"><button class="btn" type="submit">Check now</button>
-    <span class="fine">You have {{ version }}.{% if s.update_checked_at %} Last checked {{ s.update_checked_at[:10] }}.{% endif %}</span></form>
-</section>
-
-<section class="panel" id="tour">
-  <h2>Take the tour</h2>
-  <p>A short walk through the pages. It only looks: it never adds or removes anything.</p>
-  <form method="post" action="/tour/start" class="actions-inline"><input type="hidden" name="mode" value="short"><button class="btn" type="submit">Take the tour</button></form>
-  <p class="fine">Want to practice on made-up people? The full tour adds some only if you say so. They stay until you press Clear demo data at the top right.</p>
-  <form method="post" action="/tour/start"><input type="hidden" name="mode" value="full"><button class="btn" type="submit">Take the full tour</button></form>
+  <div class="actions-inline">
+    <label class="check" title="Asks GitHub for the newest version number. Nothing about you or your candidates is sent."><input type="checkbox" name="update_check" value="1" form="settings-updates" {{ 'checked' if s.update_check != '0' }}> <span>Check for new versions</span></label>
+    <form method="post" action="/update/check" class="inline"><button class="btn small" type="submit">Check now</button></form>
+    <span class="fine">v{{ version }}{% if s.update_checked_at %} · checked {{ s.update_checked_at[:10] }}{% endif %}</span>
+  </div>
 </section>
 
 <section class="panel" id="demo-data">
-  <h2>Demo data</h2>
-{% if sample_people or sample_jobs %}
-  <p>You have {{ sample_people }} sample candidate{{ '' if sample_people == 1 else 's' }} and {{ sample_jobs }} sample job{{ '' if sample_jobs == 1 else 's' }}, marked Sample. Clear demo data at the top right removes all of them. Remove sample data below keeps the ones you worked with (a note, an edit, a stage move, one of your own candidates in the pipeline) as your own data. Each takes a backup first.</p>
-  <form method="post" action="/sample-data/remove" data-confirm="Remove the sample candidates and jobs you haven't worked with? A backup is saved first, and anything you added or changed is kept."><button class="btn" type="submit">Remove sample data</button></form>
-{% else %}
-  <p>Load 16 made-up people and 2 jobs, all named Example, to click around. They stay until you press Clear demo data at the top right. Nothing of your own is touched.</p>
-  <form method="post" action="/sample-data"><button class="btn" type="submit">Load demo people</button></form>
-{% endif %}
+  <h2>Tour and demo data</h2>
+  <div class="actions-inline" id="tour">
+    <form method="post" action="/tour/start" class="inline"><input type="hidden" name="mode" value="short"><button class="btn" type="submit">Take the tour</button></form>
+    <form method="post" action="/tour/start" class="inline"><input type="hidden" name="mode" value="full"><button class="btn ghost" type="submit">Take the full tour</button></form>
+    {% if sample_people or sample_jobs %}
+    <form method="post" action="/sample-data/clear" class="inline" data-confirm="Clear all demo data? A backup is saved first. Your own records are never touched."><button class="btn" type="submit">Clear demo data</button></form>
+    <form method="post" action="/sample-data/remove" class="inline" data-confirm="Remove the sample candidates and jobs you haven't worked with? A backup is saved first, and anything you added or changed is kept."><button class="btn ghost" type="submit">Keep the ones I worked with</button></form>
+    {% else %}
+    <form method="post" action="/sample-data" class="inline"><button class="btn" type="submit">Load demo people</button></form>
+    {% endif %}
+  </div>
 </section>
 </div>
 </div>

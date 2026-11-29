@@ -158,7 +158,8 @@ def test_page_details_labels_and_friendly_names(store):
     for label in ("Copy Claude Code command", "Copy Claude Code plugin command 1"):
         assert f'aria-label="{label}"' in page
     assert "Find people for a role" in page
-    assert page.index("Connect your AI app</h2>") < page.index("Skills come with the connection")
+    # the redesign: "Connect your AI app" is the page h1, and the Skills panel sits under Other apps
+    assert page.index("Connect your AI app</h1>") < page.index('id="skills-panel"') < page.index("skills come with the connection:")
     assert "<details id=\"claude-code-steps\">" in page
     assert len(skills.skill_info()) == 6 and all(k["line"] for k in skills.skill_info())
 

@@ -28,20 +28,20 @@ def tools(server):
 
 def test_each_tool_points_at_its_view(store):
     t = tools(build_server(store))
-    for name, view in (("list_jobs", "jobs"), ("list_saved_searches", "searches"), ("list_followups", "followups"),
-                       ("status_digest", "digest"), ("client_report", "digest")):
+    for name, view in (("list_jobs", "jobs"), ("list_saved_searches", "people"), ("list_followups", "agenda"),
+                       ("status_digest", "status"), ("client_report", "status")):
         assert t[name].meta["ui"]["resourceUri"] == versioned_uri(view), name
         assert tool_meta(view)["ui/resourceUri"] == versioned_uri(view)
 
 
 def test_the_new_views_are_clean_pages():
-    for name in ("jobs", "searches", "followups", "digest"):
+    for name in ("jobs", "people", "agenda", "status"):
         html = view_html(name)
         assert not re.findall(r"""(?:src|href)\s*=\s*['"]?https?://""", html), name
         assert "innerHTML" not in html and "fetch(" not in html and "—" not in html and "–" not in html, name
         assert "ui/initialize" in html
-    assert "renderPeople" in view_html("searches") and "personCard" in view_html("searches")
-    assert "copyText" in view_html("digest") and "askClaude" in view_html("followups")
+    assert "renderPeople" in view_html("people") and "saved_searches" in view_html("people")  # saved searches run in place
+    assert "copyText" in view_html("status") and "askClaude" in view_html("agenda")
 
 
 def _job(store):
@@ -117,6 +117,6 @@ def test_client_report_gives_the_view_updates_and_notes(store):
 
 
 def test_digest_view_copies_only_the_update_text():
-    js = view_html("digest")
-    assert "copyText(u.text" in js and "recruiter_notes" in js and "For you, not in the update" in js
-    assert js.index("copyText(u.text") < js.index("recruiter_notes")
+    js = view_html("status")
+    assert "copyBtn(one.text" in js and "copyBtn(u.text" in js and "recruiter_notes" in js and "Not in the update (" in js
+    assert js.index("copyBtn(one.text") < js.index("recruiter_notes")

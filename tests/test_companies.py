@@ -24,7 +24,7 @@ def test_companies_rows(store):
 
 def test_companies_page_and_empty_state(store):
     c = local_client(store)
-    assert "No companies yet. They appear as you save people and jobs." in c.get("/companies").text
+    assert '<div class="empty"><p>No companies yet.</p></div>' in c.get("/companies").text
     _seed(store)
     html = c.get("/companies").text
     assert '<a href="/candidates?company=Stripe">Stripe</a>' in html

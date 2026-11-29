@@ -1,100 +1,58 @@
 {% extends "base.html" %}
-{% from "_macros.html" import recipe_buttons, sample_badge, injection_box, cur %}
+{% from "_macros.html" import recipe_buttons, cur %}
 {% block title %}{{ job.title }} · Talent Search{% endblock %}
 {% block bodyclass %}wide{% endblock %}
 {% block body %}
-{{ injection_box(inject_warnings, "job") }}
-<div class="sec-head">
-  <div>
-    <h1>{{ job.title }}{% if job.status != 'open' %} <span class="badge">{{ job.status | replace('_', ' ') }}</span>{% endif %} {{ sample_badge(job.id in sample_ids()[1]) }}</h1>
-    {% set ai_note = ai_status_note(job.id) %}{% if ai_note %}<p class="fine ai-status"><a href="/changes?who=ai">{{ ai_note }}</a></p>{% endif %}
-    <p class="sub">{{ job.company or '' }}{% if job.company and job.location %} · {% endif %}{{ job.location or '' }}</p>
-    <p class="fine job-facts">{{ nums.active }} in the running{% if shown_active is defined and shown_active < nums.active %} ({{ shown_active }} in process in the status update, which leaves out internal stages){% endif %} · {{ nums.hired }} {{ nums.word }}{% if nums.openings > 1 %}, {{ nums.openings }} openings{% endif %}{% if nums.out %} · {{ nums.out }} out{% endif %}
-      {%- if job.hiring_manager %} · Hiring manager: {% if job.hiring_manager_email %}<a href="mailto:{{ job.hiring_manager_email }}">{{ job.hiring_manager }}</a>{% else %}{{ job.hiring_manager }}{% endif %}{% elif job.hiring_manager_email %} · Hiring manager: <a href="mailto:{{ job.hiring_manager_email }}">{{ job.hiring_manager_email }}</a>{% endif %}
-      {%- if job.target_date %} · Target {{ (job.target_date ~ 'T12:00:00') | local('%b %-d, %Y') }}{% endif %}</p>
-    {% set jx_ids = [job.id] %}{% include "_ai_job_email.html" %}
-  </div>
-  <div class="actions-inline">
-    {% include "_job_tabs.html" %}
-    <nav class="seg" aria-label="View">
-      <a href="/jobs/{{ job.id }}?view=board" class="{{ 'on' if view == 'board' }}"{{ cur(view == 'board') }}>Board</a>
-      <a href="/jobs/{{ job.id }}?view=table" class="{{ 'on' if view == 'table' }}"{{ cur(view == 'table') }}>Table</a>
-    </nav>
-    <span class="copy-status"><button type="button" class="btn" data-copy-text="{{ status_text }}" data-copy-note="next" data-copy-msg="Copied. Paste it into an email or chat.">Copy status update</button><span class="fine" role="status"></span></span>
-    <a class="btn" href="/jobs/{{ job.id }}/edit">Edit job and stages</a>
-  </div>
-</div>
+{% include "_job_head.html" %}
 
 {% if (nums.filled and job.status == 'open') or close %}
 <div class="flash filled" role="status" id="close-out">
   {% if nums.filled and job.status == 'open' %}
   <form method="post" action="/jobs/{{ job.id }}" class="inline"><input type="hidden" name="status" value="closed">
-    <strong>This role is filled. Close it?</strong> <button class="btn small primary" type="submit">Close the job</button>
-    <span class="fine">The pipeline and history are kept.</span></form>
+    <strong>This role is filled. Close it?</strong> <button class="btn small primary" type="submit">Close the job</button></form>
   {% endif %}
   {% if close %}
-  <p>{% if close.closed %}This job is closed, but {% endif %}{{ close.count }} {{ 'person is' if close.count == 1 else 'people are' }} still in play: {{ close.names }}.{% if shown_active is defined and shown_active < close.count %} <span class="fine">That counts every stage. The status update says {{ shown_active }} in process, since it leaves out {{ close.count - shown_active }} in internal stages.</span>{% endif %}</p>
+  <p>{% if close.closed %}This job is closed, but {% endif %}{{ close.count }} {{ 'person is' if close.count == 1 else 'people are' }} still in play: {{ close.names }}.</p>
   {% set cancel_ivs = ' and cancel ' ~ close.interviews ~ ' upcoming interview' ~ ('' if close.interviews == 1 else 's') if close.interviews else '' %}
   <form method="post" action="/jobs/{{ job.id }}/close-out" class="inline" data-confirm="Move {{ close.count }} {{ 'person' if close.count == 1 else 'people' }} to {{ close.stage }} with the reason Position filled{{ cancel_ivs }}?">
     <button class="btn small" type="submit">Move the other {{ close.count }} to {{ close.stage }} (Position filled){{ ' and cancel their upcoming interviews' if close.interviews }}</button>
-    {% if not close.closed %}<label class="inline-label"><input type="checkbox" name="close_job" value="1" checked> Also close the job</label>{% endif %}
-    <span class="fine">{% if close.interviews %}{{ close.interviews }} upcoming interview{{ '' if close.interviews == 1 else 's' }} will be cancelled. {% endif %}Status updates say "position filled" for them, not rejected. You can undo the whole close-out from Changes.</span></form>
+    {% if not close.closed %}<label class="inline-label"><input type="checkbox" name="close_job" value="1" checked> Also close the job</label>{% endif %}</form>
   {% endif %}
 </div>
 {% endif %}
-<div class="addbar">
-  <form method="get" action="/jobs/{{ job.id }}" hx-get="/jobs/{{ job.id }}" hx-target="#add-results" hx-trigger="input delay:200ms, search, submit" class="inline">
-    <input type="search" name="q" value="{{ q }}" placeholder="Add someone you already have: search by name or skill" aria-label="Find a candidate to add" autocomplete="off">
+<div class="toolbar">
+  <form method="get" action="/jobs/{{ job.id }}" hx-get="/jobs/{{ job.id }}" hx-target="#add-results" hx-trigger="input delay:200ms, search, submit" class="grow">
+    <input type="search" name="q" value="{{ q }}" placeholder="Add someone to this job" aria-label="Add someone to this job" autocomplete="off">
   </form>
-  <a class="btn small" href="/candidates/new?job_id={{ job.id }}">Add someone new</a>
-  <details class="ai-source" id="find-people" {{ 'open' if request.query_params.get('find') }}><summary>Find new people with AI</summary>
-    <p class="fine">Claude searches your saved candidates first, then puts new people on this job's <a href="/jobs/{{ job.id }}/shortlist">Shortlist</a> for you to keep or pass.</p>
-    {{ recipe_buttons(prompt, "Source with AI") }}
-  </details>
+  <span id="find-people">{{ recipe_buttons(prompt, "Find people with AI") }}</span>
+  <nav class="seg" aria-label="View">
+    <a href="/jobs/{{ job.id }}?view=board" class="{{ 'on' if view == 'board' }}"{{ cur(view == 'board') }}>Board</a>
+    <a href="/jobs/{{ job.id }}?view=table" class="{{ 'on' if view == 'table' }}"{{ cur(view == 'table') }}>Table</a>
+  </nav>
 </div>
 <div id="add-results">{% include "_add_results.html" %}</div>
 
-{% if view == 'table' %}
-{% if hl_bar %}<div class="hlbar" id="hl-bar" tabindex="-1" role="group" aria-label="Highlighted skills">
-  <span class="fine"><strong>Highlighted skills:</strong></span>
+{% if view == 'table' and hl_bar %}<div class="hlbar" id="hl-bar" tabindex="-1" role="group" aria-label="Highlighted skills">
   {% for h in hl_bar %}<a class="chip hl removable" id="hlbar-{{ hl_slug(h.skill) }}" data-hl="{{ h.color }}" data-skill="{{ h.skill }}" href="{{ h.href }}" title="Remove this highlight" aria-label="Remove highlight: {{ 'title: ' ~ h.label if h.title else h.label }} ({{ h.color }})"><span class="hl-n" aria-hidden="true">{{ h.n }}</span> {{ 'title: ' ~ h.label if h.title else h.label }} <span aria-hidden="true">×</span></a>{% endfor %}
   <a class="small" href="{{ hl_clear }}">Clear</a>
-  <span class="fine">People with more of these skills come first inside each stage. Nobody is hidden.</span>
-</div>{% else %}<p class="fine">Click a skill in the table to highlight it. People who have it come first in each stage.</p>{% endif %}
-<p class="fine hl-status" id="hl-status" role="status" aria-live="polite" tabindex="-1"></p>
-{% endif %}
+</div>{% endif %}
+{% if view == 'table' %}<p class="fine hl-status" id="hl-status" role="status" aria-live="polite" tabindex="-1"></p>{% endif %}
 <div id="pipeline" data-move-url="/jobs/{{ job.id }}/move">{% include "_pipeline.html" %}</div>
+<div class="grid-2 job-more">
 {% if job.description %}<details class="panel"><summary>Job description</summary><p class="about">{{ job.description }}</p></details>{% endif %}
 <section class="panel todos" id="todos">
-  <h2>To-dos for this job</h2>
+  <h2>To-dos</h2>
   {% if todos %}<ul class="todo-list">{% for t in todos %}
-    <li>{{ t.text }}{% if t.candidate_name %} <span class="muted">· {{ t.candidate_name }}</span>{% endif %}{% if t.note %} <span class="fine">· {{ t.note }}</span>{% endif %}
-      {% if t.due_text %}{% if t.overdue %} <span class="badge overdue">Overdue</span>{% endif %} <span class="fine">{{ t.due_text }}</span>{% endif %}
+    <li><span>{{ t.text }}{% if t.candidate_name %} <span class="muted">· {{ t.candidate_name }}</span>{% endif %}{% if t.note %} <span class="fine">· {{ t.note }}</span>{% endif %}
+      {% if t.due_text %}{% if t.overdue %} <span class="badge overdue">Overdue</span>{% endif %} <span class="fine">{{ t.due_text }}</span>{% endif %}</span>
       <form method="post" action="/actions/suggestions/{{ t.id }}/done" class="inline"><button class="btn small" type="submit">Done</button></form></li>
   {% endfor %}</ul>{% endif %}
-  <form method="post" action="/actions/todo" class="inline add-todo">
+  <form method="post" action="/actions/todo" class="toolbar add-todo">
     <input type="hidden" name="job_id" value="{{ job.id }}">
-    <input type="text" name="text" placeholder="Add a to-do, like Send the weekly update" required aria-label="New to-do for this job">
-    <label class="inline-label">Show from <input type="date" name="due" aria-label="Show from (optional)" title="Optional. Shows on Today from this day."></label>
-    <button class="btn small" type="submit">Add to-do</button>
+    <input class="grow" type="text" name="text" placeholder="Add a to-do" required aria-label="New to-do for this job">
+    <input type="date" name="due" aria-label="Show on Today from (optional)" title="Show on Today from">
+    <button class="btn" type="submit">Add</button>
   </form>
 </section>
-{% include "_sequence.html" %}
-<details class="panel" id="status" {{ 'open' if omit or request.query_params.get('status') }}><summary>{{ 'Status update' if inhouse() else 'Status update for the client' }}</summary>
-  <p class="fine">The same text the Copy status update button copies. Names and days in each stage, what changed in the last week, and the next interviews in your time zone. Left-out stages (your own work, and people who were turned down or withdrew) aren't named or counted. What you leave out is remembered for this job, on the Jobs page and for your AI app too.</p>
-  {% if omit_default and omit %}<p class="fine">Left out until you choose: {{ omit | join(', ') }}, so nobody sees people you haven't {{ 'put forward' if inhouse() else 'presented' }} yet or people who were turned down.</p>{% endif %}
-  <form method="post" action="/jobs/{{ job.id }}/omit" class="inline omit-stages">
-    <span class="fine">Leave out:</span>
-    {% set omitted = omit | map('lower') | list %}
-    {% for s in stages %}<label class="inline-label"><input type="checkbox" name="omit" value="{{ s.name }}" {{ 'checked' if s.name | lower in omitted }}> {{ s.name }}</label>{% endfor %}
-    <button class="btn small" type="submit">Save and update the text</button>
-  </form>
-  <pre class="code status-text">{{ status_text }}</pre>
-  <p class="fine" id="status-names">{% if status_names %}Names that will be sent ({{ status_names | length }}): {{ status_names | join(', ') }}.{% else %}Names that will be sent: nobody.{% endif %}</p>
-  {% if hidden_note %}<p class="fine">Only you see this: {{ hidden_note[0] | lower }}{{ hidden_note[1:] }}. It isn't in the copied text.</p>{% endif %}
-</details>
-<form method="post" action="/jobs/{{ job.id }}/delete" data-confirm="Delete {{ job_label(job.title, job.company) }}? This removes the job and its pipeline. The candidates stay saved.">
-  <button class="link danger" type="submit">Delete job</button>
-  <span class="fine">The candidates stay in your database. To keep the job's history, close it instead under Edit job and stages.</span>
-</form>
+</div>
 {% endblock %}

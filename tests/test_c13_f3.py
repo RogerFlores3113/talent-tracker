@@ -150,21 +150,21 @@ def test_compare_takes_the_first_six_and_names_who_was_left_out(store):
 
 
 def test_compare_view_has_share_export_and_remove():
-    js = (VIEWS / "compare.js").read_text()
-    for needle in ("Share as xlsx", "Export for hiring manager", "Remove \"+p.name+\" from the comparison", "compare_candidates", "exportIds(",
+    js = (VIEWS / "compare.js").read_text(encoding="utf-8")
+    for needle in ("Share as xlsx", "For the hiring manager", "menu-wrap", "Remove \"+p.name+\" from the comparison", "compare_candidates", "exportIds(",
                    "No work dates saved", "Some of them"):
         assert needle in js, needle
     assert "innerHTML" not in js
-    css = (VIEWS / "compare.css").read_text()
-    assert "9.5rem" in css and "hyphens:none" in css and "position:sticky" in css
+    css = (VIEWS / "compare.css").read_text(encoding="utf-8")
+    assert "9.5rem" in css and "position:sticky" in css
 
 
 # ------------------------------------------------------------ 7. People table
 def test_people_table_export_and_share_buttons():
-    js = (VIEWS / "people.js").read_text()
+    js = (VIEWS / "people.js").read_text(encoding="utf-8")
     assert '" ticked"' in js and '"all "+S.people.length+" shown"' in js and "more not loaded; open in Talent Search to export all" in (VIEWS / "kit.js").read_text()
     assert "Share as xlsx" in js and "/candidates/share?ids=" in js
-    kit = (VIEWS / "kit.js").read_text()
+    kit = (VIEWS / "kit.js").read_text(encoding="utf-8")
     assert "innerHTML" not in kit.split("function exportIds")[1].split("function profileLink")[0]
     assert "Saved \"+d.people" in kit
 

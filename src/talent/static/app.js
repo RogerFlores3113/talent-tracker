@@ -10,6 +10,7 @@
 //   data-copy-note="next"     show the "Copied" message in the next element instead of the button
 //   data-move-url="/jobs/1/move"   on the pipeline: drag a card to another column to move it
 //   data-add-step             on a button in the follow-up steps form: show the next empty step row
+//   data-clear-row            on an Interview plan row's ×: empty the row and hide it
 //   data-check-all            on a checkbox: tick or untick every person (name candidate_ids) in its form
 //   data-check-name="pair"    on a data-check-all box: tick the boxes with that name instead (they may sit outside the
 //                             form element and point at it with the form attribute)
@@ -111,6 +112,17 @@
     const next = add.form.querySelector(".seq-step[hidden]");
     if (next) { next.hidden = false; const f = next.querySelector("input"); if (f) f.focus(); }
     if (!add.form.querySelector(".seq-step[hidden]")) add.hidden = true;
+  });
+  // The × on an Interview plan row: empty it and hide it (an empty row is not saved).
+  document.addEventListener("click", e => {
+    const x = e.target.closest && e.target.closest("button[data-clear-row]");
+    if (!x) return;
+    const row = x.closest("tr");
+    row.querySelectorAll("input").forEach(i => { i.value = ""; });
+    const rows = row.parentElement.querySelectorAll("tr:not([hidden])");
+    if (rows.length > 1) row.hidden = true;
+    const add = x.form && x.form.querySelector("button[data-add-step]");
+    if (add) add.hidden = false;
   });
   document.addEventListener("change", e => {
     const all = e.target.closest && e.target.closest("input[data-check-all]");
@@ -295,7 +307,10 @@
       if (el.dataset.kb) { el.dataset.pending = "1"; return; }
       settle(el, false); return;
     }
-    if (el.matches && el.matches("input[type=checkbox][data-autosubmit]") && el.form) { el.form.submit(); return; }
+    if (el.matches && el.matches("input[type=checkbox][data-autosubmit], input[type=text][data-autosubmit]") && el.form) {
+      if (el.type === "text" && !el.value.trim()) return;  // an emptied name waits for a real one
+      el.form.submit(); return;
+    }
   });
 
   // After a stage move the board or table is drawn again. Say what moved, and put the keyboard back on that
@@ -425,17 +440,25 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", focusResult);
   else focusResult();
 
-  // "All day" on the log form: the date box asks for a day only, with no time.
-  document.addEventListener("change", e => {
-    const box = e.target.closest && e.target.closest("input[data-all-day]");
-    if (!box || !box.form) return;
-    const at = box.form.querySelector("input[data-all-day-input]");
-    if (!at) return;
-    const old = at.value;
-    at.type = box.checked ? "date" : "datetime-local";
-    at.value = box.checked ? old.slice(0, 10) : (old ? old + "T09:00" : "");
-    const tz = box.form.elements.tz;
-    if (tz) tz.disabled = box.checked;
+  // Add note / Log interview: each button opens its own form, one at a time; pressing it again or Cancel closes it.
+  document.addEventListener("click", e => {
+    const hit = e.target.closest && e.target.closest("[data-opens], [data-closes]");
+    if (!hit) return;
+    const want = hit.dataset.opens ? document.getElementById(hit.dataset.opens) : null;
+    const show = want && want.hidden ? want : null;
+    document.querySelectorAll("[data-opens]").forEach(b => {
+      const f = document.getElementById(b.dataset.opens);
+      if (f) f.hidden = f !== show;
+      b.setAttribute("aria-expanded", f && f === show ? "true" : "false");
+    });
+    if (show) {
+      const first = show.querySelector("textarea, input:not([type=hidden]), select");
+      if (first) first.focus();
+    } else if ("closes" in hit.dataset) {
+      const form = hit.closest("form");
+      const opener = form && document.querySelector('[data-opens="' + form.id + '"]');
+      if (opener) opener.focus();
+    }
   });
   // A visible count next to a box with data-count-limit, from 80% of the limit on.
   document.addEventListener("input", e => {
@@ -710,7 +733,7 @@
       if (confirming) {
         count.textContent = "Before you go"; title.textContent = "End the tour?";
         body.textContent = "The tour closes. You can start it again any time from Take the tour in the footer or in Settings."
-          + (data.demo ? " The demo people stay until you press Clear demo data at the top right." : "");
+          + (data.demo ? " The demo people stay until you press Clear demo data on Today or in Settings." : "");
         acts.append(btn("Keep going", "primary", () => { confirming = false; render(); }),
                     btn("End the tour", "", () => postForm("/tour/skip")));
       } else {
@@ -827,16 +850,17 @@
         } finally { s.busy = false; }
         if (s.again) save(f);
       }
-      forms.forEach(f => {
-        // Typing saves after a pause, so nothing is lost if the person never leaves the box.
-        f.addEventListener("input", e => {
-          if (!e.target.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"])')) return;
-          const s = state.get(f);
-          window.clearTimeout(s.timer);
-          s.timer = window.setTimeout(() => save(f, false, true), 800);
-        });
-        f.addEventListener("change", () => save(f));
+      // A control may sit outside its form (form="..."), so listen on the page and save the control's own form.
+      const formOf = e => { const f = e.target && e.target.form; return f && state.has(f) ? f : null; };
+      // Typing saves after a pause, so nothing is lost if the person never leaves the box.
+      document.addEventListener("input", e => {
+        const f = formOf(e);
+        if (!f || !e.target.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"])')) return;
+        const s = state.get(f);
+        window.clearTimeout(s.timer);
+        s.timer = window.setTimeout(() => save(f, false, true), 800);
       });
+      document.addEventListener("change", e => { const f = formOf(e); if (f) save(f); });
       const flush = () => forms.forEach(f => { if (state.get(f).timer) save(f, true); });
       window.addEventListener("pagehide", flush);
       document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); });
@@ -1055,12 +1079,8 @@
     const note = form.querySelector("[data-bulk-move-count]");
     const sel = form.querySelector("select[name='stage']");
     const stage = sel && sel.value;
-    if (btn) {
-      btn.disabled = n === 0;
-      btn.textContent = n === 0 ? "Move ticked" : "Move " + n + " ticked" + (stage ? " to " + stage : "");
-    }
-    if (note) note.textContent = n === 0 ? "Nobody ticked yet. Tick the boxes below, or the one in the header for everyone."
-      : n + (n === 1 ? " person" : " people") + " ticked." + (stage ? "" : " Pick a stage to move them to.");
+    if (btn) btn.disabled = n === 0 || !stage;
+    if (note) note.textContent = n === 0 ? "" : n + " selected";
   }
   function all() { document.querySelectorAll("form[data-bulk-move]").forEach(update); }
   document.addEventListener("change", e => {
@@ -1139,4 +1159,37 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
+})();
+
+// ▾ and ⋯ menus (a <details class="menu-wrap">): one open at a time; a click elsewhere or Esc closes it.
+(function () {
+  const open = () => Array.from(document.querySelectorAll("details.menu-wrap[open]"));
+  document.addEventListener("click", e => {
+    const mine = e.target.closest && e.target.closest("details.menu-wrap");
+    open().forEach(d => { if (d !== mine) d.open = false; });
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    const d = e.target.closest && e.target.closest("details.menu-wrap[open]");
+    if (!d) return;
+    d.open = false;
+    const s = d.querySelector("summary"); if (s) s.focus();
+  });
+})();
+
+// A find field over a short table (Companies): rows that don't contain the text hide as you type.
+document.addEventListener("input", e => {
+  const box = e.target.closest && e.target.closest("input[data-filter-rows]");
+  if (!box) return;
+  const table = document.getElementById(box.dataset.filterRows);
+  if (!table) return;
+  const q = box.value.trim().toLowerCase();
+  table.querySelectorAll("tbody tr").forEach(tr => { tr.hidden = !!q && !tr.textContent.toLowerCase().includes(q); });
+});
+
+// Today's "needs more people" link (?find=1) lands with the keyboard on the job's Find people with AI button.
+(function () {
+  if (!/[?&]find=1/.test(window.location.search)) return;
+  const go = () => { const b = document.querySelector("#find-people .btn.ai"); if (b) b.focus(); };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", go); else go();
 })();

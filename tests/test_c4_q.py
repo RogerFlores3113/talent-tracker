@@ -236,10 +236,15 @@ def test_status_digest_by_hiring_manager(store):
     assert out.startswith("Status update for Priya Raman,") and "Senior Data Engineer" in out and "Clinical PM" not in out
     assert structured(res)["hiring_managers"][0]["hiring_manager"] == "Priya Raman"
     c = local_client(store)
-    assert "<th>Company</th>" not in c.get("/companies").text  # one company: no table
     actions.set_inhouse(store, True)
-    page = c.get("/companies").text
-    assert "<th>Hiring manager</th>" in page and "Copy status for Priya Raman" in page
+    # In-house, the company's page has one update per hiring manager, each with its own Copy.
+    page = c.get("/clients/lumen-health").text
+    parts = page.split('<div class="report-part">')[1:]
+    heads = [p.split("<h3>")[1].split("</h3>")[0] for p in parts]
+    assert sorted(heads) == ["Dana Whitfield", "Priya Raman"]
+    priya = parts[heads.index("Priya Raman")]
+    assert "Senior Data Engineer" in priya.split("</pre>")[0] and "Clinical PM" not in priya.split("</pre>")[0]
+    assert 'data-copy-from="report-text"' in page and 'data-copy-from="report-text-2"' in page
     digest = actions.status_digest(store)
     assert "- Dana Whitfield: 1 open job" in digest and "- Priya Raman: 1 open job" in digest
 

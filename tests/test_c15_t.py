@@ -55,18 +55,18 @@ def test_view_text_is_readable_on_every_theme(key):
 
 
 def test_kit_carries_no_colors_of_its_own_and_every_view_gets_the_theme():
-    kit = (Path(mv.__file__).parent / "static/mcp_views/kit.css").read_text()
+    kit = (Path(mv.__file__).parent / "static/mcp_views/kit.css").read_text(encoding="utf-8")
     assert "--surface:#" not in kit and "--accent:#" not in kit and "prefers-color-scheme" not in kit
     html = view_html("people")
-    assert "/* theme (generated from style.css) */" in html and html.index("--page:#fbf6ec") < html.index("body{margin:4px")
-    kit_js = (Path(mv.__file__).parent / "static/mcp_views/kit.js").read_text()
+    assert "/* theme (generated from style.css) */" in html and html.index("--page:#fbf6ec") < html.index("body{margin:")
+    kit_js = (Path(mv.__file__).parent / "static/mcp_views/kit.js").read_text(encoding="utf-8")
     assert '"--color-background-primary"' not in kit_js  # the host's colors never reach the view
 
 
 def test_view_uri_changes_when_the_css_changes(monkeypatch):
-    before = versioned_uri("digest")
+    before = versioned_uri("status")
     monkeypatch.setattr(mv, "theme_css", lambda: "/* changed */")
-    assert versioned_uri("digest") != before
+    assert versioned_uri("status") != before
 
 
 def call(server, tool, **args):
@@ -77,7 +77,7 @@ def call(server, tool, **args):
 
 def test_view_results_carry_the_saved_theme(store):
     server = build_server(store)
-    for tool, args in (("search_candidates", {"query": ""}), ("find_duplicates", {}),
+    for tool, args in (("search_candidates", {"query": ""}), ("list_action_items", {}),
                        ("status_digest", {}), ("list_jobs", {})):
         res = call(server, tool, **args)
         assert isinstance(res, CallToolResult)
@@ -95,7 +95,8 @@ def test_an_unknown_saved_theme_gives_sunset(store):
 def test_a_tool_without_a_view_carries_no_theme(store):
     server = build_server(store)
     tools = {t.name: t for t in anyio.run(server.list_tools)}
-    assert not ((tools["clients_due"].meta or {}).get("ui") or {}).get("resourceUri")
-    res = call(server, "clients_due")
-    assert "talent/theme" not in (getattr(res, "meta", None) or {})
+    for name in ("clients_due", "find_duplicates"):
+        assert not ((tools[name].meta or {}).get("ui") or {}).get("resourceUri"), name
+        res = call(server, name)
+        assert "talent/theme" not in (getattr(res, "meta", None) or {}), name
 

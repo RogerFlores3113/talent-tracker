@@ -51,7 +51,7 @@ def test_decide_pass_boxes_start_unticked_and_name_sessions_still_to_come(store)
     page = local_client(store).get(f"/jobs/{job['id']}/decide").text
     boxes = re.findall(r'<input type="checkbox" name="pass"[^>]*>', page)
     assert len(boxes) == 3 and not any("checked" in b for b in boxes)
-    assert "Jordan Ellis has 4 interviews still to come" in page
+    assert "Jordan Ellis <span class=\"fine\">· 4 interviews to come</span>" in page
     assert f'value="{jordan["id"]}" data-name="Jordan Ellis" data-ahead="4"' in page
     assert 'data-decide="Rejected"' in page and "data-confirm=" not in page.split('id="record"')[1]
     # Coming-up sessions have no Add feedback; past ones do.
@@ -98,8 +98,12 @@ def test_plain_referral_source_shows_no_referrer(store):
     c = store.add_candidate(name="Ana Ruiz", source="Referral")
     store.add_to_pipeline(c["id"], job["id"], stage="Interviews")
     page = local_client(store).get(f"/jobs/{job['id']}/decide").text
-    assert "Found via Referral" in page and "referred by" not in page
+    assert "Ana Ruiz" in page and "referred by" not in page and "Found via" not in page
     assert "referred by" not in text(call(build_server(store), "compare_finalists", job_id=job["id"]))
+    sam = store.add_candidate(name="Bo Li", source="Referral: Sam Lee")
+    store.add_to_pipeline(sam["id"], job["id"], stage="Interviews")
+    page = local_client(store).get(f"/jobs/{job['id']}/decide").text
+    assert page.count("referred by") == 1 and "referred by Sam Lee" in page
 
 
 # ------------------------------------------- 3. the interviewer's verdict is its own outcome

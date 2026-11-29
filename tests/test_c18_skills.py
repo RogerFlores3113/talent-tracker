@@ -2,6 +2,7 @@
 Skill files for Claude Code and Codex are an optional extra that the app keeps up to date (cycle 19)."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import anyio
@@ -89,7 +90,9 @@ def test_starting_the_app_brings_installed_skill_files_up_to_date(env):
 def test_no_page_or_script_tells_people_to_upload_a_plugin(store):
     page = local_client(store).get("/connect").text
     assert "Upload plugin" not in page and "Customize" not in page and "Add marketplace" not in page
-    assert "Skills come with the connection" in page and "nothing to add or upload" in page
+    # the redesigned Skills panel says it in one line: "6 skills come with the connection:"
+    panel = page.split('id="skills-panel"', 1)[1]
+    assert re.search(r"\d+ skills come with the connection:", panel)
     for name in ("install.sh", "install.ps1", "INSTALL.md", "README.md", "skills/INSTALL-SKILLS.md"):
         text = (ROOT / name).read_text(encoding="utf-8")
         assert "Upload plugin" not in text and "Add skills" not in text, name

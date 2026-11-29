@@ -138,8 +138,8 @@ def test_decide_tally_inline_verdict_and_open_sessions_warning(store):
     page = client.get(f"/jobs/{jid}/decide").text
     assert "Verdicts: <strong>2 not recorded</strong>" in page
     assert 'list="who-' in page and '<option value="Alex Ruiz">' in page  # Who said it offers each name
-    assert "No offer yet, another round" in page and 'data-open="1"' in page and "Still open:" in page
-    assert "Lena Brandt has 1 session with no outcome" in page
+    assert "<span>Nobody yet</span>" in page and 'data-open="1"' in page and 'id="open-sessions"' in page
+    assert "Lena Brandt: 1 session with no outcome" in page
     assert "—" not in page and "–" not in page
     r = client.post(f"/candidates/{cid}/interviews/{iv}/verdict",
                     data={"interviewer": "Alex Ruiz", "verdict": "strong no", "next": f"/jobs/{jid}/decide"}, follow_redirects=False)
@@ -268,4 +268,4 @@ def test_founder_stage_set_placeholder_and_unpicked_welcome(store):
     welcome = client.get("/").text
     assert 'aria-pressed' not in welcome and "My own company" in welcome
     form = client.get("/jobs/new").text
-    assert "Who makes the hiring call" in form and "Founder-led" in form
+    assert 'name="hiring_manager"' in form and "Founder-led" in form

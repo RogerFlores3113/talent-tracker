@@ -22,12 +22,11 @@
       {% if claude.quarantine %}<p class="flash warn">{{ claude.quarantine }}</p>{% endif %}
       <div id="claude-actions">{{ connected_buttons(restarts, claude.claude_running) }}</div>
     {% else %}
-      <p>Adds Talent Search to Claude. Your results show up as cards right in the chat.</p>
       {% if not restarts %}<p class="fine">There is no restart step on Linux: after connecting, open Claude and start a new chat.</p>{% endif %}
       <div id="claude-actions"><button class="btn primary" id="connect-claude-btn" hx-post="/connect/claude" hx-target="#claude-result" hx-indicator="#claude-busy">Connect Claude{% if restarts and claude.claude_running %} (restarts Claude){% endif %}</button></div>
     {% endif %}
     {% if claude.installed and claude.claude_running and restarts and not claude.launch_problem %}
-    <p class="fine claude-open">Save anything you're typing in Claude first.</p>
+    <p class="fine claude-open">Restarts Claude. Save what you're typing first.</p>
     {% elif claude.installed and claude.claude_running %}
     <p class="fine claude-open">Claude Desktop is open. After connecting, {{ claude_quit[0]|lower }}{{ claude_quit[1:] }}</p>
     {% endif %}
@@ -44,7 +43,7 @@
       <p><a class="btn primary" href="https://developers.openai.com/codex" target="_blank" rel="noopener noreferrer">Get Codex<span class="sr-only"> (opens in a new tab)</span></a></p>
       <p class="fine">Already installed? Open it once, then come back and reload this page.</p>
     {% else %}
-      <p>{% if codex_on %}<span class="ok">Connected.</span> Press Reconnect to repair it.{% else %}Works for the Codex app, the codex command and the ChatGPT desktop app.{% endif %}</p>
+      <p class="fine">{% if codex_on %}<span class="ok">Connected.</span> Press Reconnect to repair it.{% else %}The Codex app, the codex command and ChatGPT desktop.{% endif %}</p>
       <button class="btn primary" hx-post="/connect/codex" hx-target="#codex-result" hx-indicator="#codex-busy">{{ 'Reconnect' if codex_on else 'Connect' }} Codex</button>
       {% if codex_on %}<button class="btn" hx-post="/connect/codex/test" hx-target="#codex-result" hx-indicator="#codex-busy">Test connection</button>{% endif %}
     {% endif %}
@@ -68,19 +67,62 @@
 </section>
 {% endmacro %}
 
-<h1>Connect your AI app</h1>
-<p class="lead">One click: connect your AI app. Its Talent Search skills come with the connection, so there is nothing to add or upload. Then ask it to find, save and update candidates here, in plain English. It can't delete anything.</p>
+<p class="fine crumbs"><a href="/settings">Settings</a> /</p>
+<div class="page-head"><h1>Connect your AI app</h1></div>
 {% include "_site_note.html" %}
 
-<h2 class="step" id="step-connect">Connect your AI app</h2>
 <div class="connect-grid" id="chooser">
 {{ claude_panel() }}
 {{ codex_panel() }}
 </div>
 
-<section class="panel" id="skills-panel">
-  <h2>Skills come with the connection</h2>
-  <p>Once connected, your AI app gets {{ skill_info|length }} Talent Search skills from the app itself: short written guides it reads when a request matches one. Nothing to add or upload, and they update with Talent Search.</p>
+<section class="panel" id="try-asking">
+  <h2>Then try asking</h2>
+  <ul class="plain">
+    <li>“Save this person to Talent Search” and paste a LinkedIn link</li>
+    <li>“Who do I have in Austin with Rust experience?”</li>
+    <li>“What should I do today?”</li>
+  </ul>
+  <p><a href="/recipes">More in AI recipes</a></p>
+</section>
+
+
+<details class="panel" id="other-apps"{% if tour_payload(request) %} open{% endif %}>
+  <summary>Other apps: Claude Code, LM Studio, Cursor</summary>
+  <div class="connect-grid" id="app-chooser">
+  <section class="panel" id="claude-code-panel">
+    <h2>Claude Code</h2>
+    <p>Claude Code is Claude for a terminal or code editor.</p>
+    <details id="claude-code-steps">
+    <summary>Show the steps</summary>
+    <p>Paste this into a terminal and press Enter. It works in every folder you open Claude Code in.</p>
+    <pre class="code wrap" id="claude-code-cmd">{{ claude_code_command }}</pre>
+    <p><button class="btn" type="button" data-copy-from="claude-code-cmd" aria-label="Copy Claude Code command">Copy</button></p>
+    <p class="fine">Its skills come with the connection.</p>
+    <p class="fine">Then start a new Claude Code session and type <code>/mcp</code> to check that talent-search is listed.</p>
+    </details>
+    {% for s in skill_status if s.target == 'claude-code' and s.count %}<p><span class="ok">{{ s.count }} skills added.</span></p>{% endfor %}
+  </section>
+
+  {{ lmstudio_panel() }}
+  </div>
+  <section class="panel" id="other-ai-apps">
+  <h3>Other AI apps</h3>
+  <p class="fine">Using a different app (Cursor, Windsurf, Jan)? See “Details for technical users” at the bottom of this page.</p>
+  <h3 id="chatgpt-desktop">ChatGPT desktop app</h3>
+  <p id="chatgpt-copy">Connect Codex on this page also connects the ChatGPT desktop app, because the two share one settings file. Or, in ChatGPT, open Settings &gt; MCP servers &gt; Add server &gt; STDIO and enter this command and these arguments:</p>
+  <p class="fine">Command:</p>
+  <pre class="code" id="chatgpt-cmd">{{ stdio_command }}</pre>
+  <button class="btn" type="button" data-copy-from="chatgpt-cmd" aria-label="Copy ChatGPT command">Copy</button>
+  <p class="fine">Arguments:</p>
+  <pre class="code" id="chatgpt-args">{{ stdio_args }}</pre>
+  <button class="btn" type="button" data-copy-from="chatgpt-args" aria-label="Copy ChatGPT arguments">Copy</button>
+  <p class="fine">Environment variable: <code>TALENT_DATA_DIR</code> = <code>{{ stdio_data_dir }}</code></p>
+  <p class="fine">The ChatGPT website and the ChatGPT phone app can't reach apps on this computer.</p>
+  </section>
+<section id="skills-panel">
+  <h2>Skills</h2>
+  <p class="fine">{{ skill_info|length }} skills come with the connection:</p>
   <ul class="plain" id="skill-list">{% for k in skill_info %}<li><strong>{{ k.title }}</strong>: {{ k.line }}</li>{% endfor %}</ul>
   <p id="skills-check" class="fine"><strong>Check it worked:</strong> start a new chat and ask “What Talent Search playbooks do you have?” It should name them.</p>
   <p id="where-cards-show" class="fine"><strong>Where the cards show:</strong> Cards and tables show in the Claude desktop app and the ChatGPT desktop app. Claude asks once to display them: choose Always allow. Claude Code, the Codex command line and claude.ai in a browser show the same answers as text. After you update Talent Search, quit and reopen the app so it picks up the new views.</p>
@@ -119,53 +161,6 @@
   </details>
 </section>
 
-<section class="panel" id="try-asking">
-  <h2>Try asking</h2>
-  <ul class="plain">
-    <li>“Save this person to Talent Search:” and paste a LinkedIn link or resume.</li>
-    <li>“Who do I have in Austin with Rust experience?”</li>
-    <li>“Create a Senior Backend Engineer job and add my three best Go candidates.”</li>
-    <li>“Move Priya to Interviewing for the Data Lead role.”</li>
-    <li>“What should I do today?”</li>
-  </ul>
-  <p><a href="/recipes">More ready-made requests</a></p>
-</section>
-
-
-<details class="panel" id="other-apps"{% if tour_payload(request) %} open{% endif %}>
-  <summary><strong>Other apps (Claude Code, LM Studio, Cursor...)</strong></summary>
-  <div class="connect-grid" id="app-chooser">
-  <section class="panel" id="claude-code-panel">
-    <h2>Claude Code</h2>
-    <p>Claude Code is Claude for a terminal or code editor.</p>
-    <details id="claude-code-steps">
-    <summary>Show the steps</summary>
-    <p>Paste this into a terminal and press Enter. It works in every folder you open Claude Code in.</p>
-    <pre class="code wrap" id="claude-code-cmd">{{ claude_code_command }}</pre>
-    <p><button class="btn" type="button" data-copy-from="claude-code-cmd" aria-label="Copy Claude Code command">Copy</button></p>
-    <p class="fine">Its skills come with the connection.</p>
-    <p class="fine">Then start a new Claude Code session and type <code>/mcp</code> to check that talent-search is listed.</p>
-    </details>
-    {% for s in skill_status if s.target == 'claude-code' and s.count %}<p><span class="ok">{{ s.count }} skills added.</span></p>{% endfor %}
-    <p class="fine">Not sure if you have it? If you don't know what Claude Code is, pick Claude Desktop.</p>
-  </section>
-
-  {{ lmstudio_panel() }}
-  </div>
-  <section class="panel" id="other-ai-apps">
-  <h3>Other AI apps</h3>
-  <p class="fine">Using a different app (Cursor, Windsurf, Jan)? See “Details for technical users” at the bottom of this page.</p>
-  <h3 id="chatgpt-desktop">ChatGPT desktop app</h3>
-  <p id="chatgpt-copy">Connect Codex on this page also connects the ChatGPT desktop app, because the two share one settings file. Or, in ChatGPT, open Settings &gt; MCP servers &gt; Add server &gt; STDIO and enter this command and these arguments:</p>
-  <p class="fine">Command:</p>
-  <pre class="code" id="chatgpt-cmd">{{ stdio_command }}</pre>
-  <button class="btn" type="button" data-copy-from="chatgpt-cmd" aria-label="Copy ChatGPT command">Copy</button>
-  <p class="fine">Arguments:</p>
-  <pre class="code" id="chatgpt-args">{{ stdio_args }}</pre>
-  <button class="btn" type="button" data-copy-from="chatgpt-args" aria-label="Copy ChatGPT arguments">Copy</button>
-  <p class="fine">Environment variable: <code>TALENT_DATA_DIR</code> = <code>{{ stdio_data_dir }}</code></p>
-  <p class="fine">The ChatGPT website and the ChatGPT phone app can't reach apps on this computer.</p>
-  </section>
 </details>
 
 <details class="panel" id="by-hand">

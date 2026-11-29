@@ -13,7 +13,7 @@ def test_versioned_uri_shape_and_stability():
     uri = versioned_uri("people")
     assert uri.startswith("ui://talent-search/v-") and uri.endswith("/people.html")
     assert versioned_uri("people") == uri  # same page, same address
-    assert len(set(versioned_uris().values())) >= 14  # aliases of People share one page, so they may share a hash
+    assert len(set(versioned_uris().values())) == 6  # six views, one address each
     assert all(v.startswith("ui://") and "?" not in v for v in versioned_uris().values())
 
 

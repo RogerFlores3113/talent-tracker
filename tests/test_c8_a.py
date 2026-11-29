@@ -128,8 +128,8 @@ def test_week_view_still_works_with_week_param(store):
 
 def test_calendar_help_and_recipe_on_the_page(store):
     html = local_client(store).get("/interviews").text
-    assert "Download this month" in html and "/interviews.ics" in html
-    assert "Interviews already in your calendar?" in html and 'data-recipe="run"' in html
+    assert "Export .ics" in html and "download>This month</a>" in html and "/interviews.ics?month=" in html
+    assert "Log from my calendar" in html and 'data-recipe="run"' in html
 
 
 def test_candidate_text_is_escaped_in_the_grid(store):

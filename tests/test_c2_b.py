@@ -166,7 +166,8 @@ def test_pages_use_data_attributes(store):
     cand = store.add_candidate(name="Ana")
     store.add_to_pipeline(cand["id"], job["id"])
     jp = c.get(f"/jobs/{job['id']}").text
-    assert f'data-move-url="/jobs/{job["id"]}/move"' in jp and "data-copy-text=" in jp and "data-confirm=" in jp
+    assert f'data-move-url="/jobs/{job["id"]}/move"' in jp and "data-copy-text=" in jp
+    assert 'data-confirm="Delete Backend' in c.get(f"/jobs/{job['id']}/edit").text  # Delete job lives on Edit job
     assert 'data-confirm="Delete Ana? This also removes' in c.get(f"/candidates/{cand['id']}").text
     assert 'data-recipe="run"' in c.get("/recipes").text
     assert 'data-copy-from="json-snip"' in c.get("/connect").text

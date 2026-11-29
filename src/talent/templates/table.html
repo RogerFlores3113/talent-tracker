@@ -6,7 +6,7 @@
 {% block body %}
 <div class="sec-head">
   <h1>Candidates <span class="muted">{{ total }}</span></h1>
-  <div class="actions-inline">{% if dup_count %}<a class="btn" href="/candidates/duplicates">{{ dup_count }} possible duplicate{{ '' if dup_count == 1 else 's' }}</a> {% endif %}<a class="btn" id="export-csv" href="/candidates/export.csv?{{ dict(keep, q=q, sort=sort, dir=dir, qsort=qsort, qdir=qdir) | urlencode }}" title="Everyone this table shows, in this order, as a CSV file. Private notes and the timeline are left out unless you tick Include notes." data-download>Export CSV</a> <label class="check inline-label" id="export-notes-label"><input type="checkbox" id="export-csv-notes"> <span>Include notes <span class="fine">(your private notes and the timeline)</span></span></label> <a class="btn" id="export-xlsx" href="/candidates/export.xlsx?{{ dict(keep, q=q, sort=sort, dir=dir, qsort=qsort, qdir=qdir) | urlencode }}" title="Everyone this table shows, in this order, as an Excel file" data-download>Export xlsx</a> <a class="btn primary" href="/candidates/new">Add</a>{% if total > bulk_max() %} <span class="fine" id="export-cap">Exports hold the first {{ "{:,}".format(bulk_max()) }} of {{ "{:,}".format(total) }} people.</span>{% endif %}</div>
+  <div class="actions-inline">{% if dup_count %}<a class="btn" href="/candidates/duplicates">{{ dup_count }} possible duplicate{{ '' if dup_count == 1 else 's' }}</a> {% endif %}<details class="menu-wrap"><summary class="btn" aria-label="Export everyone this table shows">Export ▾</summary><ul class="menu"><li><a id="export-csv" href="/candidates/export.csv?{{ dict(keep, q=q, sort=sort, dir=dir, qsort=qsort, qdir=qdir) | urlencode }}" data-download>CSV</a></li><li><a id="export-csv-notes" href="/candidates/export.csv?{{ dict(keep, q=q, sort=sort, dir=dir, qsort=qsort, qdir=qdir) | urlencode }}&amp;notes=1" data-download title="With your private notes and the timeline">CSV with my notes</a></li><li><a id="export-xlsx" href="/candidates/export.xlsx?{{ dict(keep, q=q, sort=sort, dir=dir, qsort=qsort, qdir=qdir) | urlencode }}" data-download>Excel (.xlsx)</a></li></ul></details> <a class="btn primary" href="/candidates/new">Add candidate</a>{% if total > bulk_max() %} <span class="fine" id="export-cap">Exports hold the first {{ "{:,}".format(bulk_max()) }} of {{ "{:,}".format(total) }} people.</span>{% endif %}</div>
   <p class="fine export-status" id="export-status" role="status" aria-live="polite"></p>
 </div>
 {% set empty_all = not total and not q and not (keep | list | reject('equalto', 'hl') | list) %}
@@ -67,9 +67,8 @@
   </details>
 </form>
 <div class="searchmeta">
-<div class="savedbar" id="saved-searches">
-  <strong class="saved-label">Saved searches</strong>
-  {% if not saved %}<span class="fine">None yet.</span>{% endif %}
+<div class="savedbar" id="saved-searches"{% if not saved and not save_params %} hidden{% endif %}>
+  {% if saved %}<strong class="saved-label">Saved searches</strong>{% endif %}
   {% for sv in saved %}<a class="btn small saved-link" href="/saved-searches/{{ sv.id }}" title="{{ sv.summary }}" aria-label="{{ sv.name }}{% if sv.count is not none %}: {{ sv.count }} {{ 'person' if sv.count == 1 else 'people' }}{% endif %}{% if sv.new %}, {{ sv.new }} new since you looked{% endif %}{% if sv.pinned %}, pinned{% endif %}">{{ sv.name }}{% if sv.count is not none %} <span class="fine">{{ sv.count }}</span>{% endif %}{% if sv.pinned %} <span class="fine">pinned</span>{% endif %}{% if sv.new %} <span class="badge new">+{{ sv.new }} new</span>{% endif %}</a>{% endfor %}
   {% if save_params %}<details class="save-search">
     <summary class="btn small primary">Save this search</summary>
@@ -119,6 +118,7 @@
   <button class="btn small" type="submit" aria-label="Treat {{ hint.alias }} and {{ hint.keep }} as one skill">Treat as one</button>
   <button class="btn small" type="submit" formaction="/settings/skill-names/reject" aria-label="{{ hint.alias }} and {{ hint.keep }} are not the same skill">Not the same</button>
 </form>{% endfor %}{% endif %}
+<details class="more-filters hl-fold"{{ ' open' if hl_bar }}><summary>Highlight skills</summary>
 <form class="hl-add" id="hl-add-form" method="get" action="/candidates" role="search" aria-label="Highlight a skill or job title">
   {% for k, v in keep.items() if k != 'hl' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}<input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ dir }}">{% if q and qsort %}<input type="hidden" name="qsort" value="{{ qsort }}"><input type="hidden" name="qdir" value="{{ qdir }}">{% endif %}{% if hl %}<input type="hidden" name="hl" value="{{ keep.get('hl', '') }}">{% endif %}
   <label for="hl-add">Highlight a skill or title</label>
@@ -126,11 +126,13 @@
   <button class="btn small" type="submit">Highlight</button>
   <datalist id="hl-list">{% for t in hl_titles %}<option value="{{ t.label }}">{{ t.count }} {{ 'person' if t.count == 1 else 'people' }}</option>{% endfor %}{% for t in hl_skills %}<option value="{{ t.tag }}">{{ t.count }} {{ 'person' if t.count == 1 else 'people' }}</option>{% endfor %}</datalist>
 </form>
+</details>
 <p class="fine hl-status" id="hl-status" role="status" aria-live="polite" tabindex="-1"></p>
 {% if pipe_label %}<p class="fine">Showing people in {{ 'this job' if job else 'open jobs' }}: <strong>{{ pipe_label }}</strong>. <a href="/clients/review">Back to the Ops review</a></p>{% endif %}
 {% if suggestion and corrected %}<p class="suggest">Nothing matched “{{ q }}”. Showing results for <strong>{{ suggestion }}</strong>.</p>
 {% elif suggestion and total %}<p class="suggest">Did you mean <a href="/candidates?{{ dict(keep, q=suggestion) | urlencode }}">{{ suggestion }}</a>?</p>{% endif %}
-{% if not empty_all %}<div class="colorbar" role="group" aria-label="Label colors">
+{% set n_any = namespace(v=0) %}{% for c in COLORS %}{% set n_any.v = n_any.v + (color_counts[c] or 0) %}{% endfor %}
+{% if not empty_all and (n_any.v or color) %}<div class="colorbar" role="group" aria-label="Label colors">
   <span class="fine">Label:</span>
   {% for name in COLORS %}{% set n = color_counts[name] %}<button type="submit" form="tablebar-form" name="color_pick" value="{{ name }}" class="cchip{{ ' on' if color == name }}" aria-pressed="{{ 'true' if color == name else 'false' }}" title="{{ 'Show everyone' if color == name else 'Show only ' ~ name }}"><span class="cbub small" data-color="{{ name }}" aria-hidden="true">{{ name[0] | upper }}</span> {{ name | capitalize }} <span class="n" data-color-count="{{ name }}">{{ n }}</span></button>{% endfor %}
   <button type="submit" form="tablebar-form" name="color_pick" value="none" class="cchip{{ ' on' if color == 'none' }}" aria-pressed="{{ 'true' if color == 'none' else 'false' }}" title="{{ 'Show everyone' if color == 'none' else 'Show only people with no color' }}"><span class="cbub small" data-color="" aria-hidden="true"></span> None <span class="n" data-color-count="none">{{ color_counts['none'] }}</span></button>
@@ -176,7 +178,7 @@
     {% if total %}<th scope="col" class="pickcell"><input type="checkbox" form="bulk-form" data-check-all data-check-name="candidate_ids" aria-label="Tick everyone on this page"></th>{% endif %}
     {% set color_on = not q and sort == 'color' and not hl %}
     <th scope="col" class="colorcell"{% if color_on %} aria-sort="{{ 'ascending' if dir == 'asc' else 'descending' }}"{% endif %}>{% if q %}Label color{% else %}<a href="/candidates?{{ dict(keep, sort='color', dir='desc' if sort == 'color' and dir == 'asc' else 'asc') | urlencode }}">Label color{% if color_on %} <span aria-hidden="true">{{ '▲' if dir == 'asc' else '▼' }}</span>{% endif %}</a>{% endif %}</th>
-    {% for key, label in [('name','Name'),('title','Title'),('company','Company'),('job','Job'),('stage','Stage'),('location','Location'),('contacted','Last contacted'),('updated','Updated'),('added','Added')] %}
+    {% for key, label in [('name','Name'),('title','Title'),('company','Company'),('location','Location'),('stage','Stage'),('contacted','Last contacted')] %}
     <th scope="col"{% if not q and sort == key %} aria-sort="{{ 'ascending' if dir == 'asc' else 'descending' }}"{% elif q and qsort == key %} aria-sort="{{ 'ascending' if qdir == 'asc' else 'descending' }}"{% endif %}>{% if q %}<a href="/candidates?{{ dict(keep, q=q, qsort=key, qdir=('asc' if qdir == 'desc' else 'desc') if qsort == key else ('desc' if key in ('contacted','updated','added') else 'asc')) | urlencode }}">{{ label }}{% if qsort == key %} <span aria-hidden="true">{{ '▲' if qdir == 'asc' else '▼' }}</span>{% endif %}</a>{% else %}<a href="/candidates?{{ dict(keep, sort=key, dir= 'asc' if sort == key and dir == 'desc' else ('desc' if sort == key else ('desc' if key in ('contacted','updated','added') else 'asc'))) | urlencode }}">{{ label }}{% if sort == key %} <span aria-hidden="true">{{ '▲' if dir == 'asc' else '▼' }}</span>{% endif %}</a>{% endif %}</th>
     {% endfor %}
     <th scope="col">Skills</th>

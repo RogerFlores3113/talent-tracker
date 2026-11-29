@@ -220,13 +220,13 @@ def test_a_search_excerpt_does_not_light_js_inside_other_words():
 
 
 def test_views_say_the_small_things_plainly():
-    kit = (VIEWS / "kit.js").read_text()
-    people = (VIEWS / "people.js").read_text()
-    compare = (VIEWS / "compare.js").read_text()
+    kit = (VIEWS / "kit.js").read_text(encoding="utf-8")
+    people = (VIEWS / "people.js").read_text(encoding="utf-8")
+    compare = (VIEWS / "compare.js").read_text(encoding="utf-8")
     assert "Ask Claude about this person" in kit and "Compare takes 2 to 6" in people
-    assert "loaded of" in people and "viewTitle" in people and "Saved search: " in people
-    assert "highlighted pick" in compare and "Scroll sideways to see all" in compare and "saved as " in compare
+    assert "loaded of" in people and "viewTitle" in people and "Saved searches" in people
+    assert '" highlighted"' in compare and "saved as " in compare
     assert "Back to highlight order" in kit and "Highlight tiers are set aside while sorting by a column" in kit
     assert "innerHTML" not in kit and "innerHTML" not in people and "innerHTML" not in compare
-    dup = view_html("duplicates")
-    assert "groupCard" in dup and "groups" in dup
+    with pytest.raises(KeyError):
+        view_html("duplicates")  # find_duplicates answers in text, with a link to the Duplicates page

@@ -62,9 +62,9 @@ def test_export_file_names_by_kind(store, tmp_path, monkeypatch):
 
 
 def test_views_wiring():
-    assert '"list"' in (VIEWS / "people.js").read_text()
-    assert "Load all and export" in (VIEWS / "people.js").read_text()
-    assert "have it" in (VIEWS / "compare.js").read_text()
+    assert '"list"' in (VIEWS / "people.js").read_text(encoding="utf-8")
+    assert "Load all and export" in (VIEWS / "people.js").read_text(encoding="utf-8")
+    assert '" of "+c.of' in (VIEWS / "compare.js").read_text(encoding="utf-8")  # "2 of 3" beside a skill some of them have
 
 
 def test_initials_letters_only():

@@ -129,7 +129,7 @@ def test_finish_keeps_the_demo_people_to_explore(store):
     assert store.count_candidates() == 17 and len(store.list_jobs()) == 2
     assert sample_ids(store)[0] and store.get_candidate(real["id"])["name"] == "Jordan Pierce"
     assert not tour.state(store)["active"]
-    assert 'action="/sample-data/clear"' in c.get("/candidates").text  # the corner button to clear them
+    assert 'action="/sample-data/clear"' in c.get("/settings").text  # Clear demo data, under Tour and demo data
 
 
 def test_clear_demo_data_removes_every_demo_person_and_job(store):
@@ -145,7 +145,8 @@ def test_clear_demo_data_removes_every_demo_person_and_job(store):
     assert "Removed the demo data: 16 candidates and 2 jobs." in msg and "Kept" not in msg and "backup" in msg
     assert names(store) == ["Jordan Pierce"] and not store.list_jobs()
     assert sample_ids(store) == (set(), set())
-    assert 'action="/sample-data/clear"' not in c.get("/candidates").text  # nothing left to clear: no button
+    settings = c.get("/settings").text
+    assert 'action="/sample-data/clear"' not in settings and 'action="/sample-data"' in settings  # nothing left to clear
     assert "no demo data" in flash_of(c.post("/sample-data/clear", follow_redirects=False))
 
 
@@ -194,7 +195,7 @@ def test_finish_step_names_what_it_will_do(store):
     run_load(c)
     last = tour_data(c.get("/"))["steps"][-1]
     assert last["title"] == "Explore on your own" and last["cta"] == "Start exploring"
-    assert "Clear demo data at the top right" in last["body"] and "backup" in last["body"]
+    assert "Clear demo data on Today or in Settings" in last["body"] and "backup" in last["body"]
 
 
 # ---------------------------------------------------------------- the short replay
@@ -250,9 +251,8 @@ def test_short_replay_does_not_clear_a_demo_the_full_tour_never_loaded(store):
 def test_take_the_tour_entries_exist(store):
     store.add_candidate(name="Jordan Pierce")
     c = local_client(store)
-    assert 'href="/?tour=short"' in c.get("/connect").text
     settings = c.get("/settings").text
-    assert 'action="/tour/start"' in settings and 'value="short"' in settings
+    assert 'action="/tour/start"' in settings and 'value="short"' in settings and 'value="full"' in settings
     r = c.post("/tour/start", data={"mode": "short"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/"  # short starts on Today
     assert tour_data(c.get("/"))["mode"] == "short"

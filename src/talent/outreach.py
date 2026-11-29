@@ -450,14 +450,14 @@ def today_items(store: Store, now: datetime | None = None) -> list[dict[str, Any
                           "batch": [{"candidate_id": p["candidate_id"], "name": p["name"], "draft": p["draft"]}
                                     for p in ps],
                           "draft": _generic_text(store, jid, step), "step": step,
-                          "overdue": any(p["overdue"] for p in ps), "href": f"/jobs/{jid}#followups"})
+                          "overdue": any(p["overdue"] for p in ps), "href": f"/jobs/{jid}/outreach#followups"})
             continue
         for p in ps:
             items.append({"key": f"followup:{p['candidate_id']}:{jid}:{p['step']}", "kind": "followup", "rank": 1,
                           "when": p["due_on"] + "T00:00:00+00:00", "candidate_id": p["candidate_id"], "job_id": jid,
                           "title": f"{p['label']} to {p['name']}",
                           "detail": f"{p['job']} · step {p['step']} of {p['steps']} · {due_text(p, now)}",
-                          "draft": p["draft"], "overdue": p["overdue"], "href": f"/jobs/{jid}#followups"})
+                          "draft": p["draft"], "overdue": p["overdue"], "href": f"/jobs/{jid}/outreach#followups"})
     return items + reply_items(store, now)
 
 

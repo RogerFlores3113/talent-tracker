@@ -1,60 +1,77 @@
 {% extends "base.html" %}
 {% block title %}{{ 'Edit ' ~ j.title if j.id else 'New job' }} · Talent Search{% endblock %}
 {% block body %}
-<h1>{{ 'Edit ' ~ j.title if j.id else 'New job' }}</h1>
+<p class="fine crumbs"><a href="/jobs">Jobs</a> /{% if j.id %} <a href="/jobs/{{ j.id }}">{{ j.title }}</a> /{% endif %}</p>
+<div class="page-head">
+  <h1>{{ 'Edit job' if j.id else 'New job' }}</h1>
+  <div class="acts">
+    <a class="btn ghost" href="{{ '/jobs/' ~ j.id if j.id else '/jobs' }}">Cancel</a>
+    <button class="btn primary" type="submit" form="job-form">Save</button>
+  </div>
+</div>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-{% if not j.id %}<p class="lead">Only the title is required. A job holds a pipeline: the stages a candidate moves through, from first contact to hired. You can rename the stages any time.</p>{% endif %}
-<form class="form" method="post" action="{{ '/jobs/' ~ j.id if j.id else '/jobs' }}">
-  <label>Job title<input type="text" name="title" value="{{ j.title or '' }}" required></label>
-  <label>Company<input type="text" name="company" value="{{ j.company or '' }}"></label>
-  <label>Location<input type="text" name="location" value="{{ j.location or '' }}" placeholder="Remote, Austin, hybrid NYC"></label>
-  <label>Hiring manager<input type="text" name="hiring_manager" value="{{ j.hiring_manager or '' }}" placeholder="Who makes the hiring call"></label>
-  <label>Hiring manager email<input type="email" name="hiring_manager_email" value="{{ j.hiring_manager_email or '' }}"></label>
-  <label>Openings<input type="number" name="openings" min="1" step="1" value="{{ '' if j.openings_unset else (j.openings or 1) }}"{% if j.openings_unset %} placeholder="Not set yet"{% endif %} title="How many people you're hiring for this role"></label>
-  <label>Target date<input type="date" name="target_date" value="{{ j.target_date or '' }}" title="Optional. When the role should be filled."></label>
-  <label>Active candidates to aim for<input type="number" name="min_active" min="1" step="1" value="{{ j.min_active or '' }}" placeholder="3 per opening" title="Today asks for more people when fewer than this are in play. Leave blank for 3 per opening, up to the number in Settings."></label>
+<section class="panel">
+<form class="form" method="post" action="{{ '/jobs/' ~ j.id if j.id else '/jobs' }}" id="job-form">
+  <label>Title <input type="text" name="title" value="{{ j.title or '' }}" required></label>
+  <label>Company <input type="text" name="company" value="{{ j.company or '' }}"></label>
+  <label>Location <input type="text" name="location" value="{{ j.location or '' }}" placeholder="Remote, Austin, hybrid NYC"></label>
   {% if j.id %}
-  <label>Status<select name="status">{% for s in statuses %}<option value="{{ s }}" {{ 'selected' if j.status == s }}>{{ s | replace('_', ' ') | capitalize }}</option>{% endfor %}</select></label>
+  <label>Status <select name="status">{% for s in statuses %}<option value="{{ s }}" {{ 'selected' if j.status == s }}>{{ s | replace('_', ' ') | capitalize }}</option>{% endfor %}</select></label>
   {% endif %}
-  <label class="wide">Description (the AI uses this when sourcing)<textarea name="description" rows="6">{{ j.description or '' }}</textarea></label>
+  <label>Hiring manager <input type="text" name="hiring_manager" value="{{ j.hiring_manager or '' }}"></label>
+  <label>Hiring manager email <input type="email" name="hiring_manager_email" value="{{ j.hiring_manager_email or '' }}"></label>
+  <label>Openings <input type="number" name="openings" min="1" step="1" value="{{ '' if j.openings_unset else (j.openings or 1) }}"{% if j.openings_unset %} placeholder="Not set yet"{% endif %}></label>
+  <label>Target date <input type="date" name="target_date" value="{{ j.target_date or '' }}"></label>
+  <label>People to keep in play <input type="number" name="min_active" min="1" step="1" value="{{ j.min_active or '' }}" placeholder="3 per opening" title="Today asks for more people when fewer are in play"></label>
+  <label class="wide">Description <textarea name="description" rows="6">{{ j.description or '' }}</textarea></label>
   {% if not j.id %}
-  <label>Stage set<select name="stage_set">{% for key, (label, names) in (stage_sets or {}).items() %}<option value="{{ key }}" {{ 'selected' if (j.stage_set or 'default') == key }}>{{ label }}{% if names %}: {{ names | join(', ') }}{% else %}: Sourced, Contacted, Screening, Interviewing, Offer, Hired, Rejected, Withdrawn{% endif %}</option>{% endfor %}</select></label>
-  {% if copy_jobs %}<label>Copy stages from<select name="copy_from"><option value="">No, use the stage set</option>{% for c in copy_jobs %}<option value="{{ c.id }}" {{ 'selected' if (j.copy_from or '') == c.id | string }}>{{ job_label(c.title, c.company) }}{% if c.status != 'open' %} ({{ c.status | replace('_', ' ') }}){% endif %}</option>{% endfor %}</select></label>{% endif %}
-  <label class="wide">Or your own stages, one per line (leave blank to use the stage set or the copy)
-    <textarea name="stages" rows="4" placeholder="Sourced&#10;Contacted&#10;Screening&#10;Interviewing&#10;Offer&#10;Hired&#10;Rejected&#10;Withdrawn">{{ j.stages or '' }}</textarea></label>
-  <p class="fine wide">Without an Out stage, Rejected and Withdrawn are added for you so you can mark a no.</p>
+  <label>Stages <select name="stage_set">{% for key, (label, names) in (stage_sets or {}).items() %}<option value="{{ key }}" {{ 'selected' if (j.stage_set or 'default') == key }}>{{ label }}{% if names %}: {{ names | join(', ') }}{% else %}: Sourced, Contacted, Screening, Interviewing, Offer, Hired, Rejected, Withdrawn{% endif %}</option>{% endfor %}</select></label>
+  {% if copy_jobs %}<label>Or copy stages from <select name="copy_from"><option value="">No</option>{% for c in copy_jobs %}<option value="{{ c.id }}" {{ 'selected' if (j.copy_from or '') == c.id | string }}>{{ job_label(c.title, c.company) }}{% if c.status != 'open' %} ({{ c.status | replace('_', ' ') }}){% endif %}</option>{% endfor %}</select></label>{% endif %}
+  <details class="wide"{{ ' open' if j.stages }}><summary class="small">Your own stages</summary>
+    <textarea name="stages" rows="4" aria-label="Your own stages, one per line" placeholder="Sourced&#10;Contacted&#10;Screening&#10;Interviewing&#10;Offer&#10;Hired&#10;Rejected&#10;Withdrawn">{{ j.stages or '' }}</textarea></details>
   {% endif %}
-  <div class="actions"><button class="btn primary" type="submit">Save</button>
-    <a class="btn" href="{{ '/jobs/' ~ j.id if j.id else '/jobs' }}">Cancel</a></div>
 </form>
+</section>
 
 {% if j.id and stages %}
-<h2 id="stages">Stages</h2>
-<p class="fine">Rename, reorder or add stages for this job. “Counts as” tells Talent Search whether a stage is still in play, a hire, or a no, and which funnel step reports count an in-play stage as (a Tech screen or Takehome can count as Interviewing). Stages that count as {{ 'Sourcing' if inhouse() else 'Not presented yet' }}{{ '' if inhouse() else ' or Screening' }} are left out of {{ 'hiring' if inhouse() else 'client' }} updates until you choose.</p>
 {% set sg = stage_groups_of(j.id) %}
-<table class="dense stages-table">
-  <thead><tr><th>Stage</th><th>Counts as</th><th>Order</th><th></th></tr></thead>
-  <tbody>
-  {% for s in stages %}
-  <tr>
-    <td><form method="post" action="/jobs/{{ j.id }}/stages" class="inline">
-      <input type="hidden" name="op" value="rename"><input type="hidden" name="stage" value="{{ s.name }}">
-      <input type="text" name="new_name" value="{{ s.name }}" aria-label="Rename {{ s.name }}"><button class="btn small" type="submit">Rename</button></form></td>
-    <td><form method="post" action="/jobs/{{ j.id }}/stages" class="inline">
-      <input type="hidden" name="op" value="outcome"><input type="hidden" name="stage" value="{{ s.name }}">
-      <select name="outcome" data-autosubmit aria-label="{{ s.name }} counts as"><optgroup label="In play">{% for g, word in funnel_choices() %}<option value="open:{{ g }}" {{ 'selected' if s.outcome == 'open' and sg.get(s.name | lower) == g }}>{{ word }}</option>{% endfor %}</optgroup>{% for o in outcomes if o != 'open' %}<option value="{{ o }}" {{ 'selected' if s.outcome == o }}>{{ {'hired':'Hired','lost':'Out'}[o] }}</option>{% endfor %}</select></form></td>
-    <td class="nowrap">{% for op, label in [('up', '↑'), ('down', '↓')] %}<form method="post" action="/jobs/{{ j.id }}/stages" class="inline"><input type="hidden" name="op" value="{{ op }}"><input type="hidden" name="stage" value="{{ s.name }}"><button class="btn small" type="submit" aria-label="Move {{ s.name }} {{ op }}">{{ label }}</button></form>{% endfor %}</td>
-    <td><form method="post" action="/jobs/{{ j.id }}/stages" class="inline"><input type="hidden" name="op" value="remove"><input type="hidden" name="stage" value="{{ s.name }}"><button class="link small" type="submit" title="Only works when nobody is in this stage">Remove</button></form></td>
-  </tr>
-  {% endfor %}
-  </tbody>
-</table>
-<form method="post" action="/jobs/{{ j.id }}/stages" class="inline addstage">
-  <input type="hidden" name="op" value="add">
-  <input type="text" name="new_name" placeholder="New stage, like Take-home" required aria-label="New stage name">
-  <label class="inline-label">after <select name="after">{% for s in stages %}<option {{ 'selected' if loop.index == 3 }}>{{ s.name }}</option>{% endfor %}</select></label>
-  <button class="btn small primary" type="submit">Add stage</button>
+<section class="panel" id="stages">
+  <h2>Stages</h2>
+  {% for s in stages %}<form id="st-{{ loop.index }}" method="post" action="/jobs/{{ j.id }}/stages"><input type="hidden" name="stage" value="{{ s.name }}"></form>{% endfor %}
+  <div class="table-wrap flat">
+  <table class="dense edit-rows stages-table">
+    <thead><tr><th class="w-1"><span class="sr-only">Order</span></th><th>Stage</th><th class="w-32">Counts as</th><th class="w-1"><span class="sr-only">Remove</span></th></tr></thead>
+    <tbody>
+    {% for s in stages %}{% set f = 'st-' ~ loop.index %}
+    <tr>
+      <td class="nowrap"><button class="btn icon small ghost" type="submit" form="{{ f }}" name="op" value="up" aria-label="Move {{ s.name }} up"{{ ' disabled' if loop.first }}>↑</button><button class="btn icon small ghost" type="submit" form="{{ f }}" name="op" value="down" aria-label="Move {{ s.name }} down"{{ ' disabled' if loop.last }}>↓</button></td>
+      <td><input type="text" name="new_name" form="{{ f }}" value="{{ s.name }}" data-autosubmit aria-label="Rename {{ s.name }}" required></td>
+      <td><select name="outcome" form="{{ f }}" data-autosubmit aria-label="{{ s.name }} counts as"><optgroup label="In play">{% for g, word in funnel_choices() %}<option value="open:{{ g }}" {{ 'selected' if s.outcome == 'open' and sg.get(s.name | lower) == g }}>{{ word }}</option>{% endfor %}</optgroup>{% for o in outcomes if o != 'open' %}<option value="{{ o }}" {{ 'selected' if s.outcome == o }}>{{ {'hired':'Hired','lost':'Out'}[o] }}</option>{% endfor %}</select></td>
+      <td><button class="btn icon small ghost" type="submit" form="{{ f }}" name="op" value="remove" aria-label="Remove {{ s.name }}" title="Only when nobody is in it">×</button></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <form method="post" action="/jobs/{{ j.id }}/stages" class="toolbar addstage">
+    <input type="hidden" name="op" value="add">
+    <input type="text" name="new_name" placeholder="New stage" required aria-label="New stage name">
+    <button class="btn" type="submit">Add stage</button>
+  </form>
+</section>
+
+<section class="panel" id="omit">
+  <h2>{{ 'Status update' if inhouse() else 'Client update' }} leaves out</h2>
+  <form method="post" action="/jobs/{{ j.id }}/omit" class="actions-inline omit-stages">
+    <input type="hidden" name="next" value="edit">
+    {% set omitted = omit | map('lower') | list %}
+    {% for s in stages %}<label class="check"><input type="checkbox" name="omit" value="{{ s.name }}" data-autosubmit {{ 'checked' if s.name | lower in omitted }}> <span>{{ s.name }}</span></label>{% endfor %}
+    <noscript><button class="btn small" type="submit">Save</button></noscript>
+  </form>
+</section>
+
+<form method="post" action="/jobs/{{ j.id }}/delete" data-confirm="Delete {{ job_label(j.title, j.company) }}? This removes the job and its pipeline. The candidates stay saved.">
+  <button class="link danger" type="submit">Delete job</button>
 </form>
-<p><a href="/jobs/{{ j.id }}">Back to the pipeline</a></p>
 {% endif %}
 {% endblock %}

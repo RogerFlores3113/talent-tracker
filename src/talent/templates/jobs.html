@@ -3,24 +3,29 @@
 {% from "_macros.html" import sample_badge, cur %}
 {% block body %}
 {% set sample_jobs = sample_ids()[1] %}
-<div class="sec-head"><h1>Jobs</h1><a class="btn primary" href="/jobs/new">New job</a></div>
-<nav class="tabs" aria-label="Job status">
-  {% for key, label in [('', 'All'), ('open', 'Open'), ('on_hold', 'On hold'), ('closed', 'Closed')] %}
-  <a href="/jobs{{ '?status=' ~ key if key }}" class="{{ 'on' if status == key }}"{{ cur(status == key) }}>{{ label }}</a>
+<div class="page-head"><h1>Jobs</h1><a class="btn primary" href="/jobs/new">New job</a></div>
+<div class="toolbar">
+<nav class="seg" aria-label="Job status">
+  {% for key, label in [('open', 'Open'), ('on_hold', 'On hold'), ('closed', 'Closed'), ('all', 'All')] %}
+  <a href="/jobs?status={{ key }}" class="{{ 'on' if status == key }}"{{ cur(status == key) }}>{{ label }}</a>
   {% endfor %}
 </nav>
+</div>
 {% if not jobs %}
-<div class="empty"><h2>No jobs{{ ' here' if status }}</h2><p>A job holds a pipeline of candidates, with stages you can rename.</p>
+<div class="empty"><h2>No {{ {'open': 'open jobs', 'on_hold': 'jobs on hold', 'closed': 'closed jobs'}.get(status, 'jobs') }}</h2>
 <p class="actions"><a class="btn primary" href="/jobs/new">Create a job</a></p></div>
-{% endif %}
-<ul class="cards">
+{% else %}
+<ul class="rowlist">
 {% for j in jobs %}
-  <li><a class="card" href="/jobs/{{ j.id }}">
-    <div class="row1"><strong>{{ j.title }}{% if j.company %}<span class="co">, {{ j.company }}</span>{% endif %}{% if j.hint and not j.location %} <span class="co">{{ j.hint }}</span>{% endif %} {{ sample_badge(j.id in sample_jobs) }}{% set waiting = shortlist_waiting(j.id) %}{% if waiting %} <span class="badge shortlist" title="Waiting on the Shortlist">{{ waiting }} on the Shortlist</span>{% endif %}</strong><span class="when">{% if j.status != 'open' %}<span class="badge">{{ j.status | replace('_', ' ') }}</span> {% endif %}{{ j.active_count }} active · {% if (j.openings or 1) > 1 %}{{ j.hired_count }} hired, {{ j.openings }} openings · {% endif %}{{ j.pipeline_count }} total</span></div>
-    {% if j.location %}<div class="row2">{{ j.location }}</div>{% endif %}
-    {% if j.status != 'open' %}{% set ai_note = ai_status_note(j.id) %}{% if ai_note %}<div class="row2 fine">{{ ai_note }}</div>{% endif %}{% endif %}
-    <div class="stagebar">{% for s in j.stage_counts %}<span class="{{ 'has' if s.count }} o-{{ s.outcome }}">{{ s.name }} <b>{{ s.count }}</b></span>{% endfor %}</div>
+  {% set waiting = shortlist_waiting(j.id) %}
+  <li><a class="row" href="/jobs/{{ j.id }}">
+    <span><span class="t">{{ j.title }}</span>{% if j.company %}<span class="m"> · {{ j.company }}</span>{% endif %}{% if j.hint and not j.location %}<span class="m"> {{ j.hint }}</span>{% endif %}
+      {% if j.location %}<br><span class="m">{{ j.location }}</span>{% endif %}
+      {% if j.status != 'open' %}{% set ai_note = ai_status_note(j.id) %}{% if ai_note %}<br><span class="m">{{ ai_note }}</span>{% endif %}{% endif %}</span>
+    <span class="m">{% for s in j.stage_counts if s.outcome == 'open' and s.count %}{{ s.count }} {{ s.name }}{{ ' · ' if not loop.last }}{% else %}Nobody in process{% endfor %}{% if (j.openings or 1) > 1 %}<br>{{ j.hired_count }} of {{ j.openings }} openings filled{% endif %}</span>
+    <span class="actions-inline">{% if waiting %}<span class="badge accent" title="Waiting on the Shortlist">{{ waiting }} on the Shortlist</span>{% endif %}{% if j.status != 'open' %}<span class="badge">{{ j.status | replace('_', ' ') }}</span>{% endif %}<span class="badge">{{ j.active_count }} active</span></span>
   </a></li>
 {% endfor %}
 </ul>
+{% endif %}
 {% endblock %}

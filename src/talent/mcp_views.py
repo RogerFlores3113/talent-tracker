@@ -1,6 +1,6 @@
 """In-chat views for MCP Apps hosts (Claude and others that support `text/html;profile=mcp-app`).
 
-The view code lives in static/mcp_views/ (kit.css, kit.js, people.css and one <view>.js each), is read when a view
+The view code lives in static/mcp_views/ (kit.css, kit.js, people.css and one <view>.js each, some with a <view>.css), is read when a view
 is asked for, and is put together into one self-contained page here.
 
 Each view is a self-contained HTML page with no external requests. It talks to
@@ -20,31 +20,28 @@ from . import __version__
 from .links import labels_json
 
 MIME = "text/html;profile=mcp-app"
+# Six views. Each tool keeps its text answer; its view is one of these (find_duplicates has none: text only).
 URIS = {
-    "people": "ui://talent-search/people.html",
-    "candidate": "ui://talent-search/candidate.html",  # aliases of people (older hosts and saved links keep working)
-    "results": "ui://talent-search/search-results.html",
-    "pipeline": "ui://talent-search/pipeline-board.html",
-    "today": "ui://talent-search/action-items.html",
-    "shortlist": "ui://talent-search/shortlist.html",
-    "saved": "ui://talent-search/batch-save.html",
-    "decide": "ui://talent-search/finalists.html",
-    "jobs": "ui://talent-search/jobs.html",
-    "searches": "ui://talent-search/saved-searches.html",
-    "followups": "ui://talent-search/followups.html",
-    "digest": "ui://talent-search/digest.html",
-    "interviews": "ui://talent-search/interviews.html",
-    "owed": "ui://talent-search/feedback-owed.html",
-    "duplicates": "ui://talent-search/duplicates.html",
-    "compare": "ui://talent-search/compare.html",
+    "agenda": "ui://talent-search/agenda.html",  # list_action_items, list_interviews, list_followups, list_feedback_owed
+    "people": "ui://talent-search/people.html",  # search, a candidate, saves, saved searches
+    "jobs": "ui://talent-search/jobs.html",  # list_jobs, job_pipeline
+    "compare": "ui://talent-search/compare.html",  # compare_candidates, compare_finalists
+    "shortlist": "ui://talent-search/shortlist.html",  # propose_candidates, list_prospects
+    "status": "ui://talent-search/status.html",  # status_digest, client_report
 }
 
-# The People view serves search results, one candidate and a saved candidate; the older names are aliases of it.
-ALIASES = {"candidate": "people", "results": "people"}
+# The older view names, and the view that took each one over (view_html and saved links keep working).
+ALIASES = {"candidate": "people", "results": "people", "saved": "people", "searches": "people",
+           "today": "agenda", "interviews": "agenda", "followups": "agenda", "owed": "agenda",
+           "pipeline": "jobs", "decide": "compare", "digest": "status"}
+# The older, unversioned page addresses saved chats and older hosts may still ask for.
+LEGACY_PAGES = {"candidate": "people", "search-results": "people", "batch-save": "people", "saved-searches": "people",
+                "action-items": "agenda", "interviews": "agenda", "followups": "agenda", "feedback-owed": "agenda",
+                "pipeline-board": "jobs", "finalists": "compare", "digest": "status"}
 # Views that draw the people table (or one like it) also load people.css.
-WITH_TABLE = ("people", "decide", "shortlist")
-# Views that offer Compare (the People table, and Saved searches which shows it) carry the compare view's code and styles.
-WITH_COMPARE = ("people", "searches")
+WITH_TABLE = ("people", "shortlist")
+# The People view offers Compare from its table, so it carries the compare view's code and styles.
+WITH_COMPARE = ("people",)
 # The host draws a border around the view (it sits inside the chat like a card).
 RESOURCE_META = {"ui": {"prefersBorder": True}}
 _DIR = Path(__file__).parent / "static" / "mcp_views"
@@ -57,11 +54,12 @@ def _read(name: str) -> str:
 # The app's theme token each view token takes (the rest are passed through under their own names).
 THEME_MAP = (("--page", "--bg"), ("--surface", "--surface"), ("--text", "--text"), ("--muted", "--muted"),
              ("--line", "--line"), ("--accent", "--accent"), ("--on-accent", "--accent-text"), ("--chip", "--surface-2"),
-             ("--focus", "--accent"), ("--ok", "--ok"), ("--danger", "--bad"), ("--mark", "--mark"),
+             ("--focus", "--accent"), ("--ok", "--ok"), ("--danger", "--bad"), ("--warn", "--warn"), ("--mark", "--mark"),
              ("--head-from", "--head-from"), ("--head-mid", "--head-mid"), ("--head-to", "--head-to"),
              ("--head-end", "--head-end"), ("--btn-from", "--btn-from"), ("--btn-to", "--btn-to"),
              ("--btn-text", "--btn-text"), ("--rule-from", "--rule-from"), ("--rule-to", "--rule-to"),
-             ("--tint", "--tint"), ("--shadow-rgb", "--shadow-rgb"), ("color-scheme", "color-scheme"))
+             ("--tint", "--tint"), ("--shadow-rgb", "--shadow-rgb"), ("--ai", "--ai"), ("--ai-text", "--ai-text"),
+             ("color-scheme", "color-scheme"))
 THEME_NAMES = ("sunset", "forest-night", "ocean", "midnight", "classic")
 
 
@@ -102,19 +100,15 @@ def view_html(name: str) -> str:
     name = ALIASES.get(name, name)
     if name not in URIS:
         raise KeyError(name)
-    own = _DIR / (name + ".css")  # a view may bring its own styles (interviews.css ...)
-    table = name in WITH_TABLE or name == "searches"  # these show the People card or table, so they need people.css
-    css = (theme_css() + _read("kit.css") + ("\n" + _read("people.css") if table else "")
-           + ("\n" + own.read_text(encoding="utf-8") if own.exists() and own.name != "people.css" else "")
-           + ("\n" + _read("compare.css") if name in WITH_COMPARE else ""))
+    own = _DIR / (name + ".css")  # a view may bring its own styles (jobs.css ...)
+    css = (theme_css() + _read("kit.css") + ("\n" + _read("people.css") if name in WITH_TABLE else "")
+           + ("\n" + _read("compare.css") if name in WITH_COMPARE else "")
+           + ("\n" + own.read_text(encoding="utf-8") if own.exists() and own.name != "people.css" else ""))
     kit = (_read("kit.js").replace("__VERSION__", json.dumps(__version__))
            .replace("__LINK_LABELS__", labels_json()))  # one table of link names, shared with the app
-    # Saved searches shows the People view inside itself: people.js loads first, its two entry points are kept,
-    # then searches.js takes over render and draw (see searches.js).
-    # (compare.js comes first: its plain render() is replaced by people.js's, which calls renderCompare itself.)
-    scripts = ((_read("compare.js") + "\n" if name in WITH_COMPARE else "")
-               + (_read("people.js") + "\n</script><script>const renderPeople=render,drawPeople=draw;</script><script>\n"
-                  if name == "searches" else "") + _read(name + ".js"))
+    # compare.js comes first in the People view: its plain render() is replaced by people.js's, which calls
+    # renderCompare itself for a compare result.
+    scripts = (_read("compare.js") + "\n" if name in WITH_COMPARE else "") + _read(name + ".js")
     return (
         "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
         "<title>Talent Search</title>"
@@ -147,10 +141,12 @@ LEGACY_TEMPLATE = "ui://talent-search/{page}.html"
 
 
 def legacy_name(uri: str) -> str | None:
+    """The view an older, unversioned address names: one of URIS, or a page an older version had."""
     for name, old in URIS.items():
         if old == uri:
             return name
-    return None
+    m = re.fullmatch(r"ui://talent-search/([\w-]+)\.html", uri or "")
+    return LEGACY_PAGES.get(m.group(1)) if m else None
 
 
 def tool_meta(name: str) -> dict:

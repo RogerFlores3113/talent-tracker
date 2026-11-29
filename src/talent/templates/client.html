@@ -2,124 +2,143 @@
 {% from "_macros.html" import zone_list %}
 {% set word = 'company' if inhouse() else 'client' %}
 {% block title %}{{ c.name }} · Talent Search{% endblock %}
+{% block bodyclass %}wide{% endblock %}
 {% block body %}
 {% set tz = c.time_zone %}
-<div class="sec-head"><h1>{{ c.name }}{% if due %} <span class="badge overdue">Update due</span>{% endif %}</h1>
-  <span class="no-print"><a class="btn small" href="/clients/{{ c.slug }}/desk">Desk</a> <a class="btn small" href="/clients">All {{ 'reports' if inhouse() else 'clients' }}</a></span></div>
+{% set open_jobs = c.jobs | selectattr('status', 'equalto', 'open') | list %}
+<p class="fine crumbs no-print"><a href="/clients">{{ 'Reports' if inhouse() else 'Clients' }}</a> /</p>
+<div class="page-head">
+  <div>
+    <h1>{{ c.name }}{% if due %} <span class="badge overdue">Update due</span>{% endif %}</h1>
+    <p class="sub">{{ open_jobs | length }} open job{{ '' if open_jobs | length == 1 else 's' }} · last update {{ (updates[0].sent_at | ago) if updates else 'never sent' }}</p>
+  </div>
+  <div class="acts no-print">
+    <a class="btn" href="/clients/{{ c.slug }}/desk">Desk</a>
+    <a class="btn" href="/clients/{{ c.slug }}?edit=1#details">Edit {{ word }}</a>
+  </div>
+</div>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
-
-<form class="tablebar no-print" method="get" action="/clients/{{ c.slug }}">
-  <label class="inline-label">From <input type="date" name="since" value="{{ since or since_day }}"></label>
-  <label class="inline-label">to <input type="date" name="until" value="{{ until or until_day }}"></label>
-  <button class="btn" type="submit">Show</button>
-  {% if since or until %}<a class="small" href="/clients/{{ c.slug }}">Since the last update</a>{% endif %}
-  <span class="fine">{% if rep.range_from == 'last_update' %}Starts when you last marked an update as sent ({{ rep.since | local }}).{% elif rep.range_from == 'default' %}No update marked as sent yet, so this covers the last 7 days.{% else %}The days you picked.{% endif %}</span>
-</form>
-
 {% if ai_moves %}{% set ai_slug, ai_back = c.slug, "" %}{% include "_ai_moves.html" %}{% endif %}
 {% for o in rep.overfilled %}<p class="flash warn no-print" role="alert"><a href="/jobs/{{ o.job_id }}">{{ o.title }}</a> has {{ o.hired }} {{ rep.hire_word }} for {{ o.openings }} opening{{ 's' if o.openings != 1 }} (over by {{ o.over }}). Check those hires, or raise the job's openings, before you send this update.</p>{% endfor %}
+
+<div class="two-col">
+<div class="main">
 <section class="panel report" id="report">
-  <div class="sec-head"><h2>{{ 'Updates to share' if sections | length > 1 else 'Update to share' }}</h2></div>
-  {% if split_note %}<p class="flash warn no-print" role="note">{{ split_note }}</p>
-  {% elif sections[0].rep.manager is not none %}<p class="fine no-print">One update per hiring manager, so each one reads only their own jobs.</p>{% endif %}
+  <div class="sec-head flush">
+    <h2>Update</h2>
+    <form class="toolbar no-print period" method="get" action="/clients/{{ c.slug }}">
+      {% set custom = period == 'custom' %}
+      <select class="small" name="since" data-autosubmit aria-label="Period">
+        <option value=""{{ ' selected' if not since and not custom }}>{{ 'Since last update' if rep.range_from == 'last_update' or since else 'Last 7 days' }}</option>
+        {% if rep.range_from == 'last_update' or since %}<option value="{{ week_ago }}"{{ ' selected' if since == week_ago and not until }}>Last 7 days</option>{% endif %}
+        <option value="custom"{{ ' selected' if custom }}>Custom…</option>
+      </select>
+      {% if custom %}
+      <input class="small" type="date" name="since" value="{{ since_day }}" aria-label="From">
+      <input class="small" type="date" name="until" value="{{ until_day }}" aria-label="To">
+      <button class="btn small" type="submit">Show</button>
+      {% endif %}
+    </form>
+  </div>
+  {% if split_note %}<p class="flash warn no-print" role="note">{{ split_note }}</p>{% endif %}
   {% for s in sections %}{% set tid = 'report-text' if loop.first else 'report-text-' ~ loop.index %}
   <div class="report-part">
-    <div class="sec-head">{% if s.rep.manager is not none %}<h3>{{ s.rep.manager or 'Jobs with no hiring manager' }}</h3>{% endif %}
-      <span class="copy-status no-print">{% if s.rep.held %}<span class="badge overdue" title="Your AI app's moves into {{ 'hired' if inhouse() else 'placed' }} or out stay out of the text until you review them">({{ s.rep.held | length }} held back, review first)</span> {% endif %}<button type="button" class="btn small" data-copy-from="{{ tid }}" data-copy-note="next" data-copy-msg="Copied. Paste it into an email or chat.">Copy</button><span class="fine" role="status"></span></span></div>
-    <pre class="code wrap" id="{{ tid }}">{{ s.text }}</pre>
-    {% if s.notes %}<p class="fine no-print recruiter-only" role="note">For you only, not part of the update: {{ s.notes | join('; ') }}.</p>{% endif %}
+    {% if s.rep.manager is not none %}<h3>{{ s.rep.manager or 'Jobs with no hiring manager' }}</h3>{% endif %}
+    {% if s.rep.held %}<p class="fine no-print"><span class="badge overdue">{{ s.rep.held | length }} held back</span> Your AI app's moves into {{ 'hired' if inhouse() else 'placed' }} or out stay out until you review them.</p>{% endif %}
+    <pre class="code wrap status-text" id="{{ tid }}">{{ s.text }}</pre>
+    {% if s.notes %}<p class="fine no-print recruiter-only" role="note">Only you see this: {{ s.notes | join('; ') }}.</p>{% endif %}
     {% if s.rep.loose_interviews %}<p class="fine no-print recruiter-only">Pick the job: {% for x in s.rep.loose_interviews %}<a href="{{ x.href }}">{{ x.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
-    <details class="no-print"><summary class="fine">{% set reader = 'the hiring manager' if inhouse() else 'the client' %}{{ ('Edit the note to ' ~ reader) if s.rep.client_note else ('Add a note to ' ~ reader ~ ' this week') }}</summary>
-      <form method="post" action="/clients/{{ c.slug }}/note" class="form">{% if s.rep.manager_key is not none %}<input type="hidden" name="manager" value="{{ s.rep.manager_key }}">{% endif %}
-        <label class="wide">Opens the update, before the numbers. Mark as sent clears it.<textarea name="note" rows="3" maxlength="1500">{{ s.rep.client_note or '' }}</textarea></label>
-        <div class="actions"><button class="btn small" type="submit">Save note</button></div></form></details>
+    <details class="no-print note-for"><summary class="small">{% set reader = 'the hiring manager' if inhouse() else 'the client' %}{{ ('Edit the note to ' ~ reader) if s.rep.client_note else 'Add a note for this week' }}</summary>
+      <form method="post" action="/clients/{{ c.slug }}/note" class="stack">{% if s.rep.manager_key is not none %}<input type="hidden" name="manager" value="{{ s.rep.manager_key }}">{% endif %}
+        <textarea name="note" rows="3" maxlength="1500" aria-label="Note at the top of the update">{{ s.rep.client_note or '' }}</textarea>
+        <div><button class="btn small" type="submit">Save note</button></div></form></details>
     {% if s.rep.manager is none and s.email %}{% set ck = c.key %}{% include "_ai_contacts.html" %}{% endif %}
     {% if s.email %}{% set jx_ids = s.rep.jobs | map(attribute='id') | list %}{% include "_ai_job_email.html" %}{% endif %}
     <div class="actions-inline no-print">
-    {% if s.email %}{% set e = s.email %}<a class="btn small" href="{{ e.href }}">Email this update to {{ e.to }}{% if e.cc %} (Cc {{ e.cc | join(', ') }}){% endif %}</a>{% if e.long %} <span class="fine">It's too long to fill in by link, so the email opens empty: copy the update first, then paste it in.</span>{% elif e.trimmed %} <span class="fine">The email gets a shorter version to fit the link; Copy gives the full one.</span>{% endif %}{% endif %}
-    {% if s.cc_email %}<a class="btn small" href="{{ s.cc_email.href }}">Or with {{ s.cc_email.cc | join(', ') }} on Cc</a>{% if s.cc_email.long and not s.email.long %} <span class="fine">That one opens empty: copy the update first.</span>{% endif %}{% endif %}
-    {% if s.rep.manager_key is not none %}<form method="post" action="/clients/{{ c.slug }}/sent" class="inline" data-confirm="{% if early %}Not due until {{ early }}. {% endif %}Mark {% if s.rep.manager %}{{ s.rep.manager }}'s update{% else %}the update for jobs with no hiring manager{% endif %} as sent{{ ' anyway' if early }}? A copy is kept, and their next update covers what happens from now.{% if s.rep.ai_moves %} {{ s.rep.ai_moves | length }} AI move{{ 's' if s.rep.ai_moves | length != 1 }} in it {{ 'are' if s.rep.ai_moves | length != 1 else 'is' }} not reviewed yet.{% endif %}">
-      <input type="hidden" name="manager" value="{{ s.rep.manager_key }}"><input type="hidden" name="since" value="{{ since }}"><input type="hidden" name="until" value="{{ until }}"><input type="hidden" name="ai_seen" value="{{ s.rep.ai_moves | map(attribute='action_id') | join(',') }}">
-      <button class="btn small" type="submit">Mark this one as sent</button></form>{% endif %}
+      <span class="copy-status"><button type="button" class="btn" data-copy-from="{{ tid }}" data-copy-note="next" data-copy-msg="Copied.">Copy</button><span class="fine" role="status"></span></span>
+      {% if s.email %}{% set e = s.email %}<a class="btn" href="{{ e.href }}" title="{% if e.long %}Too long to fill in by link: copy it first, then paste it in.{% elif e.trimmed %}A shorter version, to fit the link. Copy gives the full one.{% endif %}">Email {{ e.to }}{% if e.cc %} (Cc {{ e.cc | join(', ') }}){% endif %}</a>{% endif %}
+      {% if s.cc_email %}<a class="btn" href="{{ s.cc_email.href }}">Email with {{ s.cc_email.cc | join(', ') }} on Cc</a>{% endif %}
+      {% if loop.first %}
+      <details class="menu-wrap"><summary class="btn" aria-label="Export this update">Export ▾</summary>
+        <ul class="menu">
+          <li><button type="button" data-print>Print or save as PDF</button></li>
+          <li><a href="/clients/{{ c.slug }}/pipeline.csv?{{ {'since': since, 'until': until} | urlencode }}">Pipeline as CSV</a></li>
+          <li><a href="/clients/{{ c.slug }}/pipeline.csv?{{ {'since': since, 'until': until, 'out': '1'} | urlencode }}">CSV with people who are out</a></li>
+          <li><a href="/clients/{{ c.slug }}/pipeline.xlsx?{{ {'since': since, 'until': until} | urlencode }}">Pipeline as xlsx</a></li>
+        </ul></details>
+      {% endif %}
+      {% if s.rep.manager_key is not none %}<form method="post" action="/clients/{{ c.slug }}/sent" class="inline end" data-confirm="{% if early %}Not due until {{ early }}. {% endif %}Mark {% if s.rep.manager %}{{ s.rep.manager }}'s update{% else %}the update for jobs with no hiring manager{% endif %} as sent{{ ' anyway' if early }}? A copy is kept, and their next update covers what happens from now.{% if s.rep.ai_moves %} {{ s.rep.ai_moves | length }} AI move{{ 's' if s.rep.ai_moves | length != 1 }} in it {{ 'are' if s.rep.ai_moves | length != 1 else 'is' }} not reviewed yet.{% endif %}">
+        <input type="hidden" name="manager" value="{{ s.rep.manager_key }}"><input type="hidden" name="since" value="{{ since }}"><input type="hidden" name="until" value="{{ until }}"><input type="hidden" name="ai_seen" value="{{ s.rep.ai_moves | map(attribute='action_id') | join(',') }}">
+        <button class="btn" type="submit">Mark this one as sent</button></form>{% endif %}
+      {% if loop.last %}
+      <form method="post" action="/clients/{{ c.slug }}/sent" class="inline end" data-confirm="{% if early %}Not due until {{ early }}. {% endif %}Mark {{ 'all these updates' if sections | length > 1 else 'this update' }} as sent{{ ' anyway' if early }}? A copy is kept, and the next update covers what happens from now.{% if ai_moves %} {{ ai_moves | length }} move{{ 's' if ai_moves | length != 1 }} your AI app made {{ 'are' if ai_moves | length != 1 else 'is' }} in it and not reviewed yet: {% for m in ai_moves[:3] %}{{ m.name }} to {{ m.stage }}{{ ', ' if not loop.last }}{% endfor %}{% if ai_moves | length > 3 %} and {{ ai_moves | length - 3 }} more{% endif %}.{% endif %}">
+        <input type="hidden" name="since" value="{{ since }}"><input type="hidden" name="until" value="{{ until }}"><input type="hidden" name="ai_seen" value="{{ ai_moves | map(attribute='action_id') | join(',') }}">
+        <button class="btn primary" type="submit">{{ 'Mark all as sent' if sections | length > 1 else 'Mark as sent' }}</button></form>
+      {% endif %}
     </div>
   </div>
   {% endfor %}
-  <div class="actions-inline no-print">
-    <button type="button" class="btn small" data-print>Print or save as PDF</button>
-    <a class="btn small" href="/clients/{{ c.slug }}/pipeline.csv?{{ {'since': since, 'until': until} | urlencode }}">Download the pipeline as CSV</a>
-    <a class="btn small" href="/clients/{{ c.slug }}/pipeline.xlsx?{{ {'since': since, 'until': until} | urlencode }}">Download the pipeline as xlsx</a>
-    <a class="small" href="/clients/{{ c.slug }}/pipeline.csv?{{ {'since': since, 'until': until, 'out': '1'} | urlencode }}" title="The CSV leaves out people who are out, like Not a Fit or Withdrew">CSV with people who are out</a>
-    <form method="post" action="/clients/{{ c.slug }}/sent" class="inline" data-confirm="{% if early %}Not due until {{ early }}. {% endif %}Mark {{ 'all these updates' if sections | length > 1 else 'this update' }} as sent{{ ' anyway' if early }}? A copy is kept, and the next update covers what happens from now.{% if ai_moves %} {{ ai_moves | length }} move{{ 's' if ai_moves | length != 1 }} your AI app made {{ 'are' if ai_moves | length != 1 else 'is' }} in it and not reviewed yet: {% for m in ai_moves[:3] %}{{ m.name }} to {{ m.stage }}{{ ', ' if not loop.last }}{% endfor %}{% if ai_moves | length > 3 %} and {{ ai_moves | length - 3 }} more{% endif %}.{% endif %}">
-      <input type="hidden" name="since" value="{{ since }}"><input type="hidden" name="until" value="{{ until }}"><input type="hidden" name="ai_seen" value="{{ ai_moves | map(attribute='action_id') | join(',') }}">
-      <button class="btn small primary" type="submit">{{ 'Mark all as sent' if sections | length > 1 else 'Mark as sent' }}</button></form>
-    <a class="small" href="/clients/due">Every update due this week</a>
-  </div>
-  {% set any_mail = sections | selectattr('mailto') | list %}
-  <p class="fine no-print">Names, counts and moves leave out each job's internal stages (like Sourced), as its status update does, though a booked interview is still listed. Each person counts once, even when they're on two jobs. Moves come from stage history; ones an import marked and ones that were undone don't count{% if rep.imported_moves %} ({{ rep.imported_moves }} from imports left out){% endif %}. Times are in {{ tz or 'your time zone' }}.{% if any_mail %} Email opens your own mail app with the update filled in; nothing is sent from here. A long update can get cut off there, so paste the copied text if it is.{% endif %}</p>
 </section>
 
-<section class="panel">
-  <h2>Funnel</h2>
-  <table class="dense">
-    <thead><tr><th scope="col">Stage group</th><th scope="col">In play now</th><th scope="col">Moved in this period</th></tr></thead>
-    <tbody>{% for g, label in groups %}{% if rep.stand[g] or rep.period[g] %}
-    <tr><td>{{ labels[g] }}</td><td>{{ rep.stand[g] if g not in ('hired', 'out') else '' }}</td><td>{{ rep.period[g] }}</td></tr>
-    {% endif %}{% endfor %}</tbody>
-  </table>
-  <p class="fine">All time on these jobs: {% for g, label in ([] if inhouse() else [('submitted', 'submitted or presented')]) + [('interview', 'interviewed'), ('offer', 'offer'), ('hired', 'hired')] %}{{ label }} {{ rep.reached[g] }}{{ ', ' if not loop.last }}{% endfor %}. Median days in stage: {% for g, v in rep.median_days.items() %}{{ labels[g] }} {{ num(v) }}{{ ', ' if not loop.last }}{% else %}not enough history yet{% endfor %}.</p>
-</section>
-
-{% if rep.upcoming %}
-<section class="panel">
-  <h2>Upcoming interviews</h2>
-  <ul class="plain">{% for u in rep.upcoming %}<li><a href="/candidates/{{ u.candidate_id }}">{{ u.name }}</a>, {{ u.job }}: {{ u.at_client }}{% if u.summary %} <span class="muted">{{ u.summary }}</span>{% endif %}</li>{% endfor %}</ul>
-</section>
-{% endif %}
-
-<section class="panel no-print">
-  <h2>Jobs</h2>
-  <ul class="plain">{% for j in c.jobs %}<li><a href="/jobs/{{ j.id }}">{{ j.title }}</a>{% if j.location %} <span class="muted">{{ j.location }}</span>{% endif %}{% if j.status != 'open' %} <span class="badge">{{ j.status | replace('_', ' ') }}</span>{% endif %}</li>{% endfor %}</ul>
-  {% if not c.jobs %}<p class="fine">No jobs yet.</p>{% endif %}
-  <p class="actions-inline"><a class="btn small" href="/jobs/new?{{ {'company': c.name} | urlencode }}">New job for {{ c.name }}</a>{% if not inhouse() %} <a class="small" href="/clients/chase">Waiting on feedback</a>{% endif %}</p>
-  <p class="fine">Each job's own status update is on its page, and the Jobs page copies one for every open job.</p>
-</section>
-
-{% if not inhouse() %}
-<section class="panel no-print" id="submittals">
-  <h2>Submittals</h2>
-  {% if submittals %}
-  <table class="dense">
-    <thead><tr><th scope="col">Date</th><th scope="col">Person</th><th scope="col">Job</th><th scope="col">Stage</th></tr></thead>
-    <tbody>{% for s in submittals %}
-    <tr><td class="nowrap">{% if s.undated %}<span class="muted">Date unknown (imported)</span>{% else %}{{ in_zone(s.at, None, '%b %-d, %Y') }}{% if s.imported %} <span class="muted">imported</span>{% endif %}{% endif %}</td><td><a href="/candidates/{{ s.candidate_id }}">{{ s.name }}</a></td><td>{{ s.job }}</td><td>{{ s.stage }}</td></tr>
-    {% endfor %}</tbody>
-  </table>
-  {% else %}<p class="fine">Nobody yet. Moving someone into a stage named like Submitted or Presented lists them here with the date.</p>{% endif %}
-</section>
-{% endif %}
-
-<section class="panel no-print" id="details">
-  <h2>Details</h2>
-  <form class="form" method="post" action="/clients/{{ c.slug }}">
-    <label>Name<input type="text" name="name" value="{{ c.name }}" maxlength="200"></label>
-    <label>Update day<select name="update_day"><option value="">No set day</option>{% for d in days %}<option value="{{ d }}" {{ 'selected' if c.update_day == d }}>{{ d }}</option>{% endfor %}</select></label>
-    <label>Time zone<input type="text" name="time_zone" value="{{ c.time_zone or '' }}" list="zone-list" autocomplete="off" placeholder="America/New_York, or ET, CT, MT, PT"></label>
-    {{ zone_list() }}
-    <label class="wide">Contacts (one per line; Email this update goes to the first email, with the others on Cc)<textarea name="contacts" rows="3" maxlength="3000">{{ c.contacts or '' }}</textarea></label>
-    <label class="wide">Notes<textarea name="notes" rows="4" maxlength="5000">{{ c.notes or '' }}</textarea></label>
-    <div class="actions"><button class="btn primary" type="submit">Save</button></div>
-  </form>
-</section>
-
-<section class="panel no-print" id="sent">
-  <h2>Updates sent</h2>
-  {% if updates %}
+{% if updates %}
+<details class="panel no-print" id="sent">
+  <summary>Updates sent {{ updates | length }}</summary>
   {% for u in updates %}
   <details><summary>{{ u.sent_at | local }}</summary><pre class="code wrap">{{ u.body }}</pre>
     {% if loop.first %}<form method="post" action="/clients/{{ c.slug }}/updates/{{ u.id }}/undo" class="inline" data-confirm="Take back this Mark as sent? Its copy goes, and the next update starts where it did before.">
       <button class="btn small" type="submit">Take back Mark as sent</button></form>{% endif %}
   </details>
   {% endfor %}
-  {% else %}<p class="fine">None marked as sent yet. Mark as sent keeps a copy here and starts the next update from that moment.</p>{% endif %}
+</details>
+{% endif %}
+
+<details class="panel no-print" id="details" {{ 'open' if editing }}>
+  <summary>{{ 'Company' if inhouse() else 'Client' }} details</summary>
+  <form class="form" method="post" action="/clients/{{ c.slug }}">
+    <label>Name <input type="text" name="name" value="{{ c.name }}" maxlength="200"></label>
+    <label>Update day <select name="update_day"><option value="">No set day</option>{% for d in days %}<option value="{{ d }}" {{ 'selected' if c.update_day == d }}>{{ d }}</option>{% endfor %}</select></label>
+    <label>Time zone <input type="text" name="time_zone" value="{{ c.time_zone or '' }}" list="zone-list" autocomplete="off" placeholder="America/New_York, or ET, CT, MT, PT"></label>
+    {{ zone_list() }}
+    <label class="wide">Contacts, one per line <textarea name="contacts" rows="3" maxlength="3000" placeholder="Dana Reyes <dana@example.com>">{{ c.contacts or '' }}</textarea></label>
+    <label class="wide">Notes <textarea name="notes" rows="4" maxlength="5000">{{ c.notes or '' }}</textarea></label>
+    <div class="actions"><button class="btn" type="submit">Save</button></div>
+  </form>
+</details>
+</div>
+
+<aside class="side no-print">
+<section class="panel">
+  <h2>Jobs</h2>
+  {% if c.jobs %}<ul class="rowlist flat">{% for j in c.jobs %}<li><a class="row two" href="/jobs/{{ j.id }}"><span><span class="t">{{ j.title }}</span>{% if j.location %}<br><span class="m">{{ j.location }}</span>{% endif %}</span><span class="badge">{% if j.status != 'open' %}{{ j.status | replace('_', ' ') }}{% else %}{{ job_active[j.id] }} active{% endif %}</span></a></li>{% endfor %}</ul>{% endif %}
+  <p class="new-job"><a class="small" href="/jobs/new?{{ {'company': c.name} | urlencode }}">New job for {{ c.name }}</a></p>
 </section>
+{% if rep.upcoming %}
+<section class="panel">
+  <h2>Coming up</h2>
+  <ul class="plain coming">{% for u in rep.upcoming %}<li><a href="/candidates/{{ u.candidate_id }}">{{ u.name }}</a><div class="fine">{{ u.at_client }}{% if u.summary %} · {{ u.summary }}{% endif %}</div></li>{% endfor %}</ul>
+</section>
+{% endif %}
+<section class="panel">
+  <h2>Funnel</h2>
+  <table class="dense">
+    <thead><tr><th scope="col">Stage</th><th scope="col">Now</th><th scope="col">Moved this period</th></tr></thead>
+    <tbody>{% for g, label in groups %}{% if rep.stand[g] or rep.period[g] %}
+    <tr><td>{{ labels[g] }}</td><td>{{ rep.stand[g] if g not in ('hired', 'out') else '' }}</td><td>{{ rep.period[g] }}</td></tr>
+    {% endif %}{% endfor %}</tbody>
+  </table>
+  {% if rep.median_days %}<p class="fine">Median days in stage: {% for g, v in rep.median_days.items() %}{{ labels[g] }} {{ num(v) }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+</section>
+{% if not inhouse() and submittals %}
+<section class="panel" id="submittals">
+  <h2>Submittals</h2>
+  <table class="dense">
+    <thead><tr><th scope="col">Date</th><th scope="col">Person</th><th scope="col">Job</th></tr></thead>
+    <tbody>{% for s in submittals %}
+    <tr><td class="nowrap">{% if s.undated %}<span class="muted">Unknown</span>{% else %}{{ in_zone(s.at, None, '%b %-d') }}{% endif %}</td><td><a href="/candidates/{{ s.candidate_id }}">{{ s.name }}</a></td><td>{{ s.job }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+</aside>
+</div>
 {% endblock %}

@@ -1,43 +1,50 @@
 {% extends "base.html" %}
 {% from "_macros.html" import zone_list %}
-{% block title %}Loop planner · {{ job.title }} · Talent Search{% endblock %}
+{% block title %}Interview plan · {{ job.title }} · Talent Search{% endblock %}
 {% block bodyclass %}wide{% endblock %}
 {% block body %}
-<div class="sec-head">
-  <div>
-    <h1>{{ job.title }}{% if job.status != 'open' %} <span class="badge">{{ job.status | replace('_', ' ') }}</span>{% endif %}</h1>
-    <p class="sub">{{ job.company or '' }}{% if job.company and job.location %} · {% endif %}{{ job.location or '' }}</p>
-  </div>
-  {% include "_job_tabs.html" %}
-</div>
+{% include "_job_head.html" %}
 
 {% include "_zone_unset.html" %}
-<section class="panel" id="template">
-  <div class="sec-head"><h2>Loop template</h2></div>
-  <p class="fine">One session per line: name, minutes, then who may run it. Example: <code>System design | 60 | Priya Nair, Sam Okoye</code>. The first name listed is tried first.</p>
-  <form method="post" action="/jobs/{{ job.id }}/loop/template" class="stack">
-    <textarea name="sessions" rows="5" maxlength="2000" aria-label="Loop sessions" placeholder="System design | 60 | Priya Nair, Sam Okoye&#10;Pairing | 45 | Omar Ali&#10;Behavioral | 30 | Tia Brandt">{{ tpl_text }}</textarea>
-    <label>Working hours (24-hour clock) <input type="text" name="hours" value="{{ hours }}" maxlength="9" size="8"></label>
-    <button class="btn small" type="submit">Save template</button>
-    <p class="fine">Times use your time zone from Settings. Clear the box and save to remove the template.</p>
-  </form>
-</section>
+<form method="post" action="/jobs/{{ job.id }}/loop/template" id="template" class="plan-form">
+  {% set rows = (tpl.sessions if tpl else []) %}
+  {% set total = [rows | length + 1, 8] | max %}
+  <div class="table-wrap">
+  <table class="dense edit-rows">
+    <thead><tr><th class="w-34">Session</th><th class="w-14">Minutes</th><th>Who can run it, first choice first</th><th class="w-1"><span class="sr-only">Remove</span></th></tr></thead>
+    <tbody>
+    {% for i in range(total) %}{% set s = rows[i] if i < rows | length else {} %}
+    <tr class="seq-step"{% if i > rows | length or (i == rows | length and rows) %} hidden{% endif %}>
+      <td><input type="text" name="s_name" value="{{ s.name or '' }}" maxlength="60" placeholder="{{ 'System design' if i == 0 else '' }}" aria-label="Session {{ i + 1 }} name"></td>
+      <td><input type="number" name="s_min" value="{{ s.minutes or '' }}" min="5" max="480" placeholder="60" aria-label="Session {{ i + 1 }} minutes"></td>
+      <td><input type="text" name="s_who" value="{{ s.interviewers | join(', ') if s.interviewers else '' }}" maxlength="300" placeholder="{{ 'Priya Nair, Sam Okoye' if i == 0 else '' }}" aria-label="Session {{ i + 1 }} interviewers"></td>
+      <td><button class="btn icon small ghost" type="button" data-clear-row aria-label="Remove session {{ i + 1 }}">×</button></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="toolbar plan-bar">
+    <button class="btn" type="button" data-add-step>Add session</button>
+    <label class="inline-label end">Interview hours <input type="text" name="hours" value="{{ hours }}" maxlength="9" aria-label="Interview hours, 24-hour clock" class="w-hours"></label>
+    <button class="btn primary" type="submit">Save plan</button>
+  </div>
+</form>
 
 {% if tpl %}
 <section class="panel" id="plan">
-  <div class="sec-head"><h2>Plan a loop</h2></div>
-  <form method="get" action="/jobs/{{ job.id }}/loop" class="stack">
+  <h2>Plan a loop</h2>
+  <form method="get" action="/jobs/{{ job.id }}/loop" class="form">
     <label>Candidate <select name="candidate" required><option value="">Pick someone</option>{% for a in people %}<option value="{{ a.candidate_id }}"{{ ' selected' if a.candidate_id == cand_id }}>{{ a.candidate_name }}</option>{% endfor %}</select></label>
-    <label>First day to try (optional) <input type="date" name="start" value="{{ start }}"></label>
-    <label>Not before (optional, on that first day) <input type="time" name="start_time" value="{{ start_time }}"></label>
-    <label>Candidate's time zone (optional) <input type="text" name="cz" value="{{ cz or '' }}" list="zone-list" autocomplete="off" placeholder="Saved or same as mine"></label>{{ zone_list() }}
-    <label>Who is out (optional, names separated by commas) <input type="text" name="out" value="{{ out }}" maxlength="200"></label>
-    <button class="btn primary" type="submit">Propose slots</button>
+    <label>From <input type="date" name="start" value="{{ start }}"></label>
+    <label>Not before <input type="time" name="start_time" value="{{ start_time }}"></label>
+    <label>Their time zone <input type="text" name="cz" value="{{ cz or '' }}" list="zone-list" autocomplete="off" placeholder="Same as mine"></label>{{ zone_list() }}
+    <label class="wide">Who is out <input type="text" name="out" value="{{ out }}" maxlength="200" placeholder="Names, separated by commas"></label>
+    <div class="actions"><button class="btn" type="submit">Propose slots</button></div>
   </form>
-  {% if plan_error %}<p class="none">{{ plan_error }}</p>{% endif %}
+  {% if plan_error %}<p class="fine">{{ plan_error }}</p>{% endif %}
   {% if plan %}
   <h3>Proposed loop for {{ plan.candidate.name }}</h3>
-  <p class="fine">Nothing is booked yet and no calendar is touched.</p>
   <ul class="sessions">
   {% for x in plan.sessions %}
     <li>
@@ -57,12 +64,11 @@
   <form method="post" action="/jobs/{{ job.id }}/loop/book" class="stack" data-confirm="Log these {{ placed | length }} interviews on {{ plan.candidate.name }}'s timeline? Nothing is sent and no calendar is changed.">
     <input type="hidden" name="candidate_id" value="{{ plan.candidate.id }}"><input type="hidden" name="candidate_tz" value="{{ plan.candidate_tz or '' }}">
     {% for x in placed %}<input type="hidden" name="s_name" value="{{ x.name }}"><input type="hidden" name="s_at" value="{{ x.at }}"><input type="hidden" name="s_min" value="{{ x.minutes }}"><input type="hidden" name="s_who" value="{{ x.interviewer or '' }}">{% endfor %}
-    <button class="btn primary" type="submit">Log these interviews</button>
+    <div><button class="btn primary" type="submit">Log these interviews</button></div>
   </form>
   {% endif %}
   {% if plan.invites or plan.candidate_invite %}
   <h3>Invite text</h3>
-  <p class="fine">Paste into your own mail or calendar. Talent Search sends nothing.</p>
   <ul>
     {% for v in plan.invites %}
     <li>{{ v.interviewer }}, {{ v.session }}

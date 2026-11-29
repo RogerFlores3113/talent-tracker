@@ -36,9 +36,12 @@ def test_views_have_no_external_urls_or_unsafe_dom_calls():
 
 def test_the_kit_is_in_files_and_documented():
     from talent.mcp_views import _DIR
-    for f in ("kit.css", "kit.js", "people.js", "people.css", "pipeline.js", "today.js", "shortlist.js", "saved.js",
-              "decide.js"):
+    for f in ("kit.css", "kit.js", "people.js", "people.css", "agenda.js", "jobs.js", "jobs.css", "compare.js",
+              "compare.css", "shortlist.js", "status.js"):
         assert (_DIR / f).is_file(), f
+    for gone in ("pipeline.js", "today.js", "saved.js", "decide.js", "digest.js", "duplicates.js", "searches.js",
+                 "interviews.js", "owed.js", "followups.js"):
+        assert not (_DIR / gone).exists(), gone  # folded into the six views
     head = (_DIR / "kit.js").read_text().split("*/")[0]
     for word in ("header(", "personCard(", "peopleTable(", "linksRow(", "jobLink(", "openLink(", "askClaude(",
                  "tellClaude(", "emptyState"):
@@ -46,7 +49,9 @@ def test_the_kit_is_in_files_and_documented():
 
 
 def test_aliases_serve_the_people_view():
-    assert view_html("candidate") == view_html("people") == view_html("results")
+    assert view_html("candidate") == view_html("people") == view_html("results") == view_html("searches")
+    assert view_html("today") == view_html("agenda") and view_html("pipeline") == view_html("jobs")
+    assert view_html("decide") == view_html("compare") and view_html("digest") == view_html("status")
     assert tool_meta("people")["ui"]["resourceUri"] == versioned_uri("people")
     assert tool_meta("people")["ui/resourceUri"] == versioned_uri("people")  # the older flat key
     assert RESOURCE_META["ui"]["prefersBorder"] is True
@@ -55,8 +60,8 @@ def test_aliases_serve_the_people_view():
 def test_every_view_tool_points_at_its_view(store):
     t = tools(build_server(store))
     for name, uri in (("search_candidates", "people"), ("run_saved_search", "people"), ("get_candidate", "people"),
-                      ("save_candidate", "people"), ("job_pipeline", "pipeline"), ("list_action_items", "today"),
-                      ("save_candidates", "saved"), ("propose_candidates", "shortlist")):
+                      ("save_candidate", "people"), ("job_pipeline", "jobs"), ("list_action_items", "agenda"),
+                      ("save_candidates", "people"), ("propose_candidates", "shortlist")):
         assert t[name].meta["ui"]["resourceUri"] == versioned_uri(uri), name
 
 

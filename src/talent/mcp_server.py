@@ -45,7 +45,7 @@ from .links import MAX_LINKS, clean_links, fold_link_args, link_label, stored_li
 from .store import (clean_color, clean_duration, AI_CLEAR_CAP, AI_NOTE_CAP, AI_OVERWRITE_CAP, CHANGE_SOURCES, NOTE_LIMIT, INTERVIEW_OUTCOME_LABELS, JOB_STATUSES, MERGE_OVERWRITES,
                     TIMELINE_KINDS, FEEDBACK_LIMIT, _EMAIL_RE, KIND_ALIASES, IdentityConflict, NotFound, Store, _labels, linkedin_lead_tool,
                     looks_like_name, normalize_linkedin, now_iso, parse_when, quoted, same_person_name, snippet_text, split_tags,
-                    shown_zone, to_dt)
+                    shown_zone, to_dt, NOT_STRUCK)
 from .typesense_index import SearchService, TypesenseIndex
 
 INSTRUCTIONS = """\
@@ -532,6 +532,61 @@ def _job_out(job: dict[str, Any]) -> dict[str, Any]:
             out["description_note"] = JOB_NOTE
         out[k] = v
     return out
+
+
+# The in-chat Jobs view's Applicants timeline: these columns only, each job's stages mapped onto them by funnel group.
+TIMELINE_COLUMNS = ("Screening", "Interviewing", "Offer", "Hired")
+_TIMELINE_COL = {"sourcing": 0, "screening": 0, "submitted": 0, "out": 0, "interview": 1, "offer": 2, "hired": 3}
+TIMELINE_PEOPLE = 40  # people per job on the timeline (those with interviews and offers first)
+
+
+def _applicant_timeline(store: Store, job: dict[str, Any]) -> dict[str, Any]:
+    """When each person in a job interviewed, got an offer or was hired, for the view's timeline (no text answer uses it).
+
+    Each mark sits on the column of the stage it was for: the stage the person was in at the time, or Interviewing
+    when the interview's own name says it is one (an onsite booked while they are still in Screening). People whose
+    stage counts as out are marked out; the view draws their marks as an X."""
+    job_id = job["id"]
+    stages = store.job_stages(job_id)
+    groups = reports.stage_groups(store, job_id, stages)
+    col = lambda stage: _TIMELINE_COL.get(groups.get(str(stage or "").lower(), "screening"), 0)  # noqa: E731
+    outcome = {s["name"].lower(): s["outcome"] for s in stages}
+    rows = store._rows(
+        f"""SELECT t.candidate_id, t.kind, t.body, t.at, t.data FROM timeline t
+            WHERE t.job_id = ? AND t.kind IN ('stage', 'interview') AND {NOT_STRUCK} ORDER BY t.at, t.id""", (job_id,))
+    offers_by = {o["candidate_id"]: o for o in store._rows(
+        "SELECT candidate_id, out_at, created_at FROM offers WHERE job_id = ? AND status != 'withdrawn'", (job_id,))}
+    now = now_iso()
+    people = []
+    for a in store.pipeline(job_id):
+        cid = a["candidate_id"]
+        mine = [r for r in rows if r["candidate_id"] == cid]
+        moves = [r for r in mine if r["kind"] == "stage"]
+        marks = []
+        for r in mine:
+            if r["kind"] != "interview":
+                continue
+            d = json.loads(r["data"]) if r.get("data") else {}
+            if d.get("status") == "cancelled":
+                continue
+            was = next((m["body"] for m in reversed(moves) if m["at"] <= r["at"]), None)  # none logged yet: Screening
+            name = actions.interview_name(r) or "Interview"
+            c = min(max(col(was), 1 if reports.stage_group(name, "open") == "interview" else 0), 2)
+            marks.append({"col": c, "at": r["at"], "kind": "interview", "what": name, "upcoming": r["at"] > now})
+        for kind, group in (("offer", "offer"), ("hired", "hired")):
+            first = next((m for m in moves if groups.get(str(m["body"]).lower()) == group), None)
+            at = ((offers_by[cid].get("out_at") or offers_by[cid]["created_at"]) if kind == "offer" and cid in offers_by
+                  else first["at"] if first else None)
+            if at:
+                marks.append({"col": 2 if kind == "offer" else 3, "at": at, "kind": kind,
+                              "what": "Offer" if kind == "offer" else "Hired", "upcoming": False})
+        state = outcome.get(a["stage"].lower(), "open")
+        people.append({"candidate_id": cid, "name": a["candidate_name"], "stage": a["stage"],
+                       "since": a["stage_changed_at"], "out": state == "lost", "hired": state == "hired",
+                       "marks": sorted(marks, key=lambda m: m["at"])})
+    people.sort(key=lambda p: (p["out"], not p["marks"]))  # stable: the pipeline's own order inside each group
+    return {"opened_at": job.get("created_at"), "columns": list(TIMELINE_COLUMNS), "people": people[:TIMELINE_PEOPLE],
+            "more": max(0, len(people) - TIMELINE_PEOPLE)}
 
 
 def _clean_entries(entries: list[WorkEntry]) -> list[WorkEntry]:
@@ -1409,7 +1464,7 @@ def build_server(store: Store, search: SearchService | None = None) -> FastMCP:
             **({"no_one_named": q} if nobody else {}),
             "app_url": app_url(page_path)})
 
-    @mcp.tool(annotations=READ, meta=tool_meta("searches"))
+    @mcp.tool(annotations=READ, meta=tool_meta("people"))
     def list_saved_searches() -> CallToolResult:
         """List the recruiter's saved searches (the quick links on their Candidates page): each one's id, name,
         what it searches for in plain words, how many people match now, and how many of those are new since the
@@ -1471,7 +1526,7 @@ def build_server(store: Store, search: SearchService | None = None) -> FastMCP:
         n = max(1, min(int(limit or 20), 50))
         pairs = store.skill_lookalikes(n)
         groups = store.skill_alias_groups()
-        where = app_url("/settings#skill-names")
+        where = app_url("/settings/tags#skill-names")
         items = [{"keep": p["keep"], "other": p["other"], "keep_people": p["keep_count"], "other_people": p["other_count"],
                   "both": p["both"], "why": p["reason"]} for p in pairs]
         merged = [{"kept": g["kept"], "also_counts": [a["name"] for a in g["aliases"]], "people": g["people"]} for g in groups]
@@ -1601,7 +1656,7 @@ def build_server(store: Store, search: SearchService | None = None) -> FastMCP:
         data = {"cards": untag(cards), "missing": missing}
         return _result(f"{len(cards)} card{'' if len(cards) == 1 else 's'}.", data)
 
-    @mcp.tool(annotations=READ, meta=tool_meta("duplicates"))
+    @mcp.tool(annotations=READ)  # text only: the recruiter merges on the Duplicates page
     def find_duplicates(limit: int = 20) -> CallToolResult:
         """People who may be saved twice, across the whole database, grouped like the app's Duplicates page: one
         group for each person who may be saved more than once ("Dana Dup, 3 profiles"), with why they look alike
@@ -1628,7 +1683,7 @@ def build_server(store: Store, search: SearchService | None = None) -> FastMCP:
         data = {"data_note": DATA_NOTE, "total": len(found), "shown": len(out), "groups": untag(out),
                 "app_url": app_url("/candidates/duplicates")}
         if not found:
-            return _plain("No likely duplicates right now.", data)
+            return _plain(f"No likely duplicates right now. The Duplicates page: {data['app_url']}", data)
         head = (f"{len(found)} possible duplicate group{'' if len(found) == 1 else 's'}"
                 + (f", showing the first {len(out)}" if len(out) < len(found) else "")
                 + ". Only the recruiter can merge them, in the app window.")
@@ -2443,7 +2498,7 @@ def build_server(store: Store, search: SearchService | None = None) -> FastMCP:
             "interviewer": iv["data"].get("interviewer"), "feedback": notes}),
             "app_url": app_url(f"/candidates/{iv['candidate_id']}#iv-{iv['id']}")})
 
-    @mcp.tool(annotations=READ, meta=tool_meta("interviews"))
+    @mcp.tool(annotations=READ, meta=tool_meta("agenda"))
     def list_interviews(week: str | None = None) -> CallToolResult:
         """Every interview booked that week across all jobs (Monday to Friday, plus Saturday and Sunday when
         something is booked then), grouped into onsite loops, with each interviewer's load, clashes (an
@@ -2625,7 +2680,7 @@ def build_server(store: Store, search: SearchService | None = None) -> FastMCP:
                 "warning": " ".join(warn) or None, "app_url": app_url(f"/jobs/{job_id}/loop?candidate={candidate_id}")}
         return (_said if waiting else _plain)(sentence, _slim(data))
 
-    @mcp.tool(annotations=READ, meta=tool_meta("owed"))
+    @mcp.tool(annotations=READ, meta=tool_meta("agenda"))
     def list_feedback_owed(job_id: int | None = None) -> CallToolResult:
         """Interviewers who still owe feedback on sessions that have taken place (up to two weeks back), for
         people still in play on an open job, the same people Decide and compare_finalists name. A session under a
@@ -2653,7 +2708,7 @@ def build_server(store: Store, search: SearchService | None = None) -> FastMCP:
             "app_url": app_url("/interviews")}
         return _result(DATA_NOTE + "\n" + interviews.feedback_owed_text(rows), data)
 
-    @mcp.tool(annotations=READ, meta=tool_meta("decide"))
+    @mcp.tool(annotations=READ, meta=tool_meta("compare"))
     def compare_finalists(job_id: int, candidate_ids: list[int] | None = None) -> CallToolResult:
         """The finalists for a job side by side, so you can help the recruiter decide who gets the offer.
 
@@ -2759,6 +2814,7 @@ def build_server(store: Store, search: SearchService | None = None) -> FastMCP:
             j["app_url"] = app_url(f"/jobs/{j['id']}")
             if j["id"] in soon:
                 j["next_interview"] = soon[j["id"]]
+            j["timeline"] = _applicant_timeline(store, j)  # the in-chat Jobs view's Applicants tab
 
         unset = store.openings_unset_ids()
 
@@ -3128,10 +3184,11 @@ def build_server(store: Store, search: SearchService | None = None) -> FastMCP:
             lines.append(f"{more} more. Ask again with a higher limit to see them.")
         data = {"job": _job_out(_slim(job)), "stage": st["name"], "total": len(people), "more": more,
                 "stages": [{"name": st["name"], "outcome": st["outcome"], "total": len(people), "candidates": rows}],
+                "timeline": _applicant_timeline(store, job),
                 "app_url": app_url(f"/candidates?job={job_id}&stage={quote(st['name'])}")}
         return CallToolResult(content=[TextContent(type="text", text="\n".join(lines))], structuredContent=data)
 
-    @mcp.tool(annotations=READ, meta=tool_meta("pipeline"))
+    @mcp.tool(annotations=READ, meta=tool_meta("jobs"))
     @_ended_out
     def job_pipeline(job_id: int, omit_stages: list[str] | None = None, stage: str | None = None,
                      limit: int | None = None) -> CallToolResult:
@@ -3203,12 +3260,12 @@ def build_server(store: Store, search: SearchService | None = None) -> FastMCP:
         data = {"job": _job_out(_slim(job)), "stages": stages, "counts": {k: nums[k] for k in ("active", "hired", "out")},
                 "openings": nums["openings"], "filled": nums["filled"],
                 "headline": _pipeline_headline(shown, nums, by_stage, left_out, job["status"]),
-                "left_out": left_out, "app_url": app_url(f"/jobs/{job_id}")}
+                "left_out": left_out, "timeline": _applicant_timeline(store, job), "app_url": app_url(f"/jobs/{job_id}")}
         if booked:
             data["interviews_left_out"] = booked["people"]
         return CallToolResult(content=content, structuredContent=data)
 
-    @mcp.tool(annotations=READ, meta=tool_meta("digest"))
+    @mcp.tool(annotations=READ, meta=tool_meta("status"))
     @_ended_out
     def status_digest(company: str | None = None, omit_stages: list[str] | None = None,
                       hiring_manager: str | None = None) -> CallToolResult:
@@ -3435,7 +3492,7 @@ def build_server(store: Store, search: SearchService | None = None) -> FastMCP:
                                              "keep_stages": shortlist.keep_stages(store, job_id)}),
                               job_id, [p["id"] for p in rows if p.get("status") == "proposed"])
 
-    @mcp.tool(annotations=READ, meta=tool_meta("followups"))
+    @mcp.tool(annotations=READ, meta=tool_meta("agenda"))
     def list_followups(job_id: int | None = None, days_ahead: int = 0) -> CallToolResult:
         """Follow-ups due today or earlier, from each job's outreach sequence (set on the job page in the app),
         with the text to paste for each. days_ahead: also list the ones due in the next N days. The app sends
@@ -3751,7 +3808,7 @@ def build_server(store: Store, search: SearchService | None = None) -> FastMCP:
     mcp.list_tools = listed_tools  # type: ignore[method-assign]
     mcp._mcp_server.list_tools()(listed_tools)
 
-    @mcp.tool(annotations=WRITE, meta=tool_meta("saved"))
+    @mcp.tool(annotations=WRITE, meta=tool_meta("people"))
     def save_candidates(people: list[PersonIn], job_id: int | None = None, stage: str | None = None) -> CallToolResult:
         """Save several people at once (up to 25), only when the recruiter asks you to save them. While sourcing,
         use propose_candidates instead. The list is `people` (`candidates` works too). In each person `title` is
@@ -3922,7 +3979,7 @@ def build_server(store: Store, search: SearchService | None = None) -> FastMCP:
                 **({"site_guard_note": site_guard.result_note(guard_site)} if guard_site else {})}
         return _said("\n".join(lines), data)
 
-    @mcp.tool(annotations=READ, meta=tool_meta("digest"))
+    @mcp.tool(annotations=READ, meta=tool_meta("status"))
     def client_report(client: str | None = None, since: str | None = None, hiring_manager: str | None = None,
                       company: str | None = None) -> CallToolResult:
         """A client's update for a period: where people stand by stage group (each person once), who moved (from
@@ -4419,7 +4476,7 @@ def build_server(store: Store, search: SearchService | None = None) -> FastMCP:
     plan.register_tools(mcp, store, session)  # list_hiring_plan, set_plan_seat
 
     # ------------------------------------------------------------- dashboard
-    @mcp.tool(annotations=READ, meta=tool_meta("today"))
+    @mcp.tool(annotations=READ, meta=tool_meta("agenda"))
     def list_action_items() -> CallToolResult:
         """What needs the recruiter's attention: upcoming interviews, AI suggestions, candidates stuck in a stage,
         jobs with thin pipelines, and stale profiles (only the kinds the recruiter has switched on)."""

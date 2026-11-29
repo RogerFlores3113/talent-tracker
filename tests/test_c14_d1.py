@@ -303,7 +303,7 @@ def test_skill_names_sorted_case_insensitive_and_each_group_once(store):
 def test_settings_lists_pairs_and_groups(store):
     alias_seed(store)
     c = local_client(store)
-    html = c.get("/settings").text
+    html = c.get("/settings/tags").text
     assert 'id="skill-names"' in html and "react / react.js" in html
     assert "3 + 2 people, 1 has both" in html or "3 + 2 people, 1 have both" in html
     r = c.post("/settings/skill-names/merge", data={"a": "react", "b": "react.js", "kept": "react.js"}, follow_redirects=True)
@@ -314,7 +314,7 @@ def test_settings_lists_pairs_and_groups(store):
     assert "Split react.js" in r.text and store.skill_alias_map() == {}
     r = c.post("/settings/skill-names/reject", data={"a": "react", "b": "react.js"}, follow_redirects=True)
     assert "won't suggest" in htmllib.unescape(r.text)
-    assert "Treat react, react.js as one skill" not in c.get("/settings").text  # now under Hidden suggestions (c14-f1)
+    assert "Treat react, react.js as one skill" not in c.get("/settings/tags").text  # now under Hidden suggestions (c14-f1)
 
 
 def test_highlight_bar_hint_offers_treat_as_one(store):
@@ -345,7 +345,7 @@ def test_import_result_says_new_skill_pairs(store):
     up = c.post("/import", files={"file": ("p.csv", csv_bytes, "text/csv")})
     token = re.search(r'name="token" value="(\w+)"', up.text).group(1)
     r = c.post("/import/run", data={"token": token, "source": "t", "col0": "name", "col1": "tags", "filename": "p.csv"})
-    assert "1 skill pair looks the same" in r.text and 'href="/settings#skill-names"' in r.text
+    assert "1 skill pair looks the same" in r.text and 'href="/settings/tags#skill-names"' in r.text
 
 
 # ------------------------------------------------------------------ 3. keyboard path
@@ -420,7 +420,7 @@ def test_mcp_lists_lookalikes_but_cannot_merge(store):
     assert "list_skill_lookalikes" in names
     assert not any("alias" in n or "merge_skill" in n for n in names)
     out = text(call(srv, "list_skill_lookalikes"))
-    assert "react" in out and "react.js" in out and "/settings#skill-names" in out
+    assert "react" in out and "react.js" in out and "/settings/tags#skill-names" in out
     store.add_skill_alias("react.js", "react")
     assert "Already treated as one" in text(call(srv, "list_skill_lookalikes"))
     assert store.skill_alias_map() == {"react.js": "react"}  # reading changed nothing

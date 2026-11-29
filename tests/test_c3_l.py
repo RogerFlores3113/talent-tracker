@@ -123,9 +123,13 @@ def test_status_text_says_what_it_leaves_out_and_when_seats_are_filled(store):
 def test_status_box_is_for_the_client_unless_in_house(store):
     job = store.add_job("Backend", company="Acme")
     c = local_client(store)
-    assert "Status update for the client</summary>" in c.get(f"/jobs/{job['id']}").text
+    page = c.get(f"/jobs/{job['id']}").text
+    assert "Copy client update</button>" in page and "Copy status update" not in page
+    assert "<h2>Client update leaves out</h2>" in c.get(f"/jobs/{job['id']}/edit").text
     actions.set_inhouse(store, True)
-    assert "<summary>Status update</summary>" in c.get(f"/jobs/{job['id']}").text  # the founder is the manager (c4 U)
+    page = c.get(f"/jobs/{job['id']}").text  # the founder is the manager (c4 U)
+    assert "Copy status update</button>" in page and "Copy client update" not in page
+    assert "<h2>Status update leaves out</h2>" in c.get(f"/jobs/{job['id']}/edit").text
 
 
 # ------------------------------------------------- 6. web Add same-name box

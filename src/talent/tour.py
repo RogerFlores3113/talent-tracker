@@ -5,7 +5,7 @@ ever ended) lives in the settings table, so the tour survives moving between pag
 the app. The browser draws it from the steps this module renders (static/app.js).
 
 Two modes. "full" runs on first use: it offers the demo people, walks the real pages, then leaves the
-user to explore them. The demo people stay until the user presses Clear demo data at the top right of
+user to explore them. The demo people stay until the user presses Clear demo data on Today or in Settings, of
 every page. "short" is the replay: the same walk on the user's own pages, and it never loads anything.
 """
 from __future__ import annotations
@@ -58,37 +58,37 @@ STEPS: list[dict[str, Any]] = [
     {"id": "load", "title": "Try it with demo people", "path": None, "target": [], "modes": (FULL,),
      "action": "load",
      "body": "Want something to click on? The tour can add 16 made-up people and 2 jobs, all named Example. "
-             "They stay after the tour so you can click around, until you press Clear demo data at the top right. "
+             "They stay after the tour so you can click around, until you press Clear demo data on Today or in Settings. "
              "Nothing real is touched."},
     {"id": "search", "title": "Search and filter", "path": "/candidates",
      "target": [".tablebar input[name=q]", "main h1"], "modes": (FULL, SHORT),
-     "body": "Type a skill, a company, a title or a name. Try \"rust\" or \"payments\". The menus beside it filter by "
-             "skill, location, job or stage, and a column heading sorts."},
-    {"id": "colors", "title": "Color tags", "path": "/candidates", "target": [".colorbar"],
+     "body": "Type a skill, a company, a title or a name. Try \"rust\" or \"payments\". Location and job sit beside it, "
+             "More filters has the rest, and a column heading sorts."},
+    {"id": "colors", "title": "Color tags", "path": "/candidates", "target": [".colorbar", ".table-wrap"],
      "reach": ".table-wrap td.colorcell .cbub", "pulse": ".table-wrap td.colorcell .cbub", "modes": (FULL, SHORT),
      "body": "Give people a color to sort them your way. Click the round bubble in a row, it is lit up, and it "
-             "changes color. Try it now. The chips above show only one color."},
+             "changes color. Try it now. Once people have colors, the chips above the table show one color at a time."},
     {"id": "saved", "title": "Saved searches", "path": "/candidates", "target": [".savedbar", ".tablebar"],
      "modes": (FULL, SHORT),
      "body": "Run a search or pick filters, then press Save this search and give it a name. It stays here, showing "
              "how many people match and how many are new since you last looked."},
     {"id": "person", "title": "A candidate's page", "path": "person", "target": ["main .profile-summary", "main h1"], "modes": (FULL, SHORT),
-     "body": "The top of a person's page is their summary: who they are, their skills, how to reach them and when "
-             "you last talked. Below it are their work history, the jobs they are in, and a timeline of calls and "
-             "notes. Your AI app can add to the timeline too."},
+     "body": "On the right of a person's page is their summary: who they are, their skills, how to reach them and when "
+             "you last talked, then their work history and the jobs they are in. On the left is a timeline of calls, "
+             "notes and interviews. Your AI app can add to the timeline too."},
     {"id": "pipeline", "title": "A job's pipeline", "path": "job", "target": ["#pipeline"], "modes": (FULL, SHORT),
      "body": "A job holds a pipeline of candidates in stages you can rename. To move a person along, use the menu "
              "on their card. You can also drag a card to another column. Jobs are listed under the Jobs tab."},
     {"id": "interviews", "title": "Interviews", "path": "/interviews",
-     "target": ["main .sec-head", "#interviews-view", "main section.panel", "main h1"], "reach": "#interviews-view", "modes": (FULL, SHORT),
-     "body": "Your month of interviews across every job, like a calendar. Switch to Week for loops, clashes and who owes feedback. Download a calendar file to add them to your own calendar."},
+     "target": ["main .page-head", "#interviews-view", "main section.panel", "main h1"], "reach": "#interviews-view", "modes": (FULL, SHORT),
+     "body": "Your month of interviews across every job, like a calendar. Switch to Week for loops, clashes and who owes feedback. Export .ics puts them in your own calendar."},
     {"id": "today-actions", "title": "Back to Today", "path": "/", "target": ["section.today", "main h1"],
      "modes": (FULL,),
      "body": "Today is where you will start each day. Each item has a button to act on it, and you choose what "
              "shows in Settings."},
     {"id": "finish", "title": "Explore on your own", "path": None, "target": [], "modes": (FULL, SHORT),
-     "action": "finish", "body": "That is the tour. Look around as you like. You can replay it any time from the "
-                                 "footer or Settings."},
+     "action": "finish", "body": "That is the tour. Look around as you like. You can replay it any time from "
+                                 "Settings."},
 ]
 
 
@@ -200,11 +200,11 @@ def steps_for(store: Store, mode: str, at: int | None = None) -> list[dict[str, 
         if s["id"] == "load" and present:
             step["action"] = ""
             step["body"] = ("The demo people are loaded: made-up people and jobs, all named Example. They stay "
-                            "after the tour until you press Clear demo data at the top right.")
+                            "after the tour until you press Clear demo data on Today or in Settings.")
         if s["id"] == "finish":
             if present:
                 step["body"] = ("That is the tour. The demo people stay, so click around as you like: open someone, "
-                                "move a card, add a note. When you are done, press Clear demo data at the top right. "
+                                "move a card, add a note. When you are done, press Clear demo data on Today or in Settings. "
                                 "It removes every made-up person and job, saves a backup first, and never touches "
                                 "your own.")
                 step["cta"] = "Start exploring"

@@ -150,10 +150,10 @@ def test_people_view_has_columns_picks_and_exports():
     assert '"Remove highlight: "+hlText(x)+" ("+x.color+", pick "+(i+1)+")"' in kit
     assert '"title: "+displayWords(' in kit and "Top match: " in kit and "in the top tier" in kit
     # no forced fullscreen; chips in cards; picks kept in the tool arguments
-    people = (VIEWS / "people.js").read_text()
+    people = (VIEWS / "people.js").read_text(encoding="utf-8")
     assert 'setMode("fullscreen")' not in people
     assert "onSkill:cardPick" in people and "ARGS=a" in people and "a.highlight=h" in people
-    assert "Export for hiring manager" in people and "Export for me" in people
+    assert '"For the hiring manager"' in people and '"For me")' in people  # the table's Export menu
     assert "contact=1&notes=latest" in people
     assert "position:sticky" in view_html("people").split(".hlbar{")[1].split("}")[0]
     assert "innerHTML" not in kit and "innerHTML" not in people
@@ -161,18 +161,20 @@ def test_people_view_has_columns_picks_and_exports():
 
 
 def test_compare_view_has_hm_button_colors_and_fits():
-    js = (VIEWS / "compare.js").read_text()
-    for needle in ("Hiring manager view", "d.hm_url", "Export for hiring manager", "Export for me", "d.for_me_url",
+    js = (VIEWS / "compare.js").read_text(encoding="utf-8")
+    for needle in ("Hiring manager page", "d.hm_url", "For the hiring manager", "For me", "d.for_me_url",
                    "cmpChip(", "cmpPicks("):
         assert needle in js, needle
-    css = (VIEWS / "compare.css").read_text()
-    assert "9.5rem" in css and "white-space:nowrap" in css
+    css = (VIEWS / "compare.css").read_text(encoding="utf-8")
+    assert "9.5rem" in css and "overflow-x:auto" in css
     assert "chip[data-hl=red]" in view_html("compare")  # colors reach the stand-alone compare view
 
 
 def test_kit_reports_height_from_content_and_pipeline_has_a_legend():
-    kit = (VIEWS / "kit.js").read_text()
+    kit = (VIEWS / "kit.js").read_text(encoding="utf-8")
     assert "function viewHeight()" in kit and "getBoundingClientRect().bottom" in kit
-    assert "A star means" in (VIEWS / "pipeline.js").read_text()
+    # The job timeline needs no legend: stage names head the columns and a name chip says where each person is now
+    jobs = (VIEWS / "jobs.js").read_text(encoding="utf-8")
+    assert 'class:"head"' in jobs and "nowText(p)" in jobs and "A star means" not in jobs
 
 

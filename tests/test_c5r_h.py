@@ -2,6 +2,7 @@
 polish (later-this-week drafts, interview results and loops, openings, close-outs, time zones, titles, labels,
 a closed manager's last copy, shorter email links)."""
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from urllib.parse import unquote
 
@@ -200,7 +201,11 @@ def test_the_job_page_says_why_still_in_play_differs_from_in_process(store):
     cid = store.add_candidate(name="Sam Sourced")["id"]
     store.add_to_pipeline(cid, be["id"], "Sourced")
     body = local_client(store).get(f"/jobs/{be['id']}").text
-    assert "2 people are still in play" in body and "The status update says 1 in process" in body
+    # The close-out line counts every stage; the header's Copy client update counts only who the client sees.
+    # (The sentence explaining the difference was cut with the rest of the hint text.)
+    assert "2 people are still in play" in body
+    copy = body.split('data-copy-text="')[1].split('"')[0]
+    assert "1 candidate in process" in copy and "Sam Sourced" not in copy
 
 
 # ------------------------------------------------------------ 5. time zones
@@ -281,7 +286,9 @@ def test_a_long_update_gets_a_shorter_email_body_before_giving_up(store):
     assert link["trimmed"] and not link["long"] and len(link["href"]) <= reports.MAIL_LIMIT
     assert "- and " in unquote(link["href"]) and "All time on these jobs" not in unquote(link["href"])
     assert "All time on these jobs" in full
-    assert "shorter version to fit the link" in local_client(store).get("/clients/acme").text
+    page = local_client(store).get("/clients/acme").text  # the Email button says so in its title
+    assert re.search(r'<a class="btn" href="mailto:pat@acme\.example\?[^"]*" title="A shorter version, to fit the link\. '
+                     r'Copy gives the full one\.">Email ', page)
 
 
 def test_new_copy_has_no_long_dashes(store):

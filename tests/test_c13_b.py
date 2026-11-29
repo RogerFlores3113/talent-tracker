@@ -219,12 +219,12 @@ def test_compare_candidates_is_read_only_and_has_a_view(store):
     assert "compare" in URIS and URIS["compare"] == "ui://talent-search/compare.html"
     assert t.meta["ui"]["resourceUri"] == versioned_uri("compare")
     html = view_html("compare")
-    assert "renderCompare" in html and "At a glance" in html and "Open in Talent Search" in html
+    assert "renderCompare" in html and "Last contacted" in html and "Experience" in html  # one table, people as columns
     assert "innerHTML" not in html
 
 
 def test_compare_view_code_is_dom_only_and_wired_into_the_people_table():
-    for f in ("compare.js", "people.js", "searches.js"):
+    for f in ("compare.js", "people.js"):
         src = (ROOT / "src/talent/static/mcp_views" / f).read_text(encoding="utf-8")
         assert "innerHTML" not in src and "insertAdjacentHTML" not in src
     for name in WITH_COMPARE:

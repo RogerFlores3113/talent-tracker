@@ -1,0 +1,26 @@
+/* Jobs view: the job's two parts, and the Applicants timeline (stages across, time down: opened at the top, today at
+   the dashed line, what is booked below it) */
+.jobpane{margin-top:var(--space-4)}
+.panehead{display:flex;justify-content:space-between;align-items:center;gap:var(--space-2);flex-wrap:wrap;margin-bottom:var(--space-3)}
+.panehead .seg{margin:0}
+.rowlist .badge{white-space:nowrap}
+.tl{position:relative;margin-top:var(--space-1)}
+.tl .bar{position:absolute;top:26px;bottom:0;width:2px;margin-left:-1px;background:var(--line)}
+.tl .head{position:absolute;top:0;transform:translateX(-50%);font-size:var(--fs-xs);font-weight:600;color:var(--muted);white-space:nowrap}
+.tl .tick{position:absolute;left:0;right:0;height:0;border-top:1px solid color-mix(in oklab,var(--line) 50%,transparent)}
+.tl .tick span{position:absolute;left:0;top:-8px;font-size:var(--fs-xs);color:var(--muted);background:var(--page);padding-right:var(--space-1);line-height:1.2}
+.tl .today{position:absolute;left:56px;right:0;height:0;border-top:2px dashed var(--accent)}
+.tl .today span{position:absolute;right:0;top:-18px;font-size:var(--fs-xs);font-weight:700;color:var(--accent);line-height:1.2}
+.tl .soon{position:absolute;left:56px;right:0;bottom:0;background:color-mix(in oklab,var(--accent) 6%,transparent)}
+.tl .dot{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;font-size:var(--fs-mark);z-index:1}
+.tl .dot.ahead{border-style:dashed}
+.tl .xm{position:absolute;transform:translate(-50%,-50%);display:inline-flex;align-items:baseline;gap:var(--space-1);color:var(--c);font-weight:700;font-size:var(--fs-lg);line-height:1;z-index:1}
+.tl .xm small{font-size:var(--fs-mark)}
+.tl .dot.dim,.tl .xm.dim{--c:var(--muted);opacity:.45}
+.who-list{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-top:var(--space-3)}
+.who-list button{display:inline-flex;gap:var(--space-2);align-items:center;padding:var(--space-1) var(--space-3) var(--space-1) var(--space-1);border:1px solid var(--line);border-radius:var(--radius-pill);background:var(--surface);color:var(--text);font:inherit;font-size:var(--fs-xs);cursor:pointer}
+.who-list button:hover{border-color:var(--lit-line)}
+.who-list button[aria-pressed=true]{color:var(--muted);border-style:dashed}
+.who-list button[aria-pressed=true] .ini{--c:var(--muted)}
+.who-list .ini.xs{width:22px;height:22px;font-size:var(--fs-mark);border-width:2px}
+.who-list .xi{color:var(--c);font-weight:700;width:22px;text-align:center}

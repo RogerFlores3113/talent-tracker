@@ -52,8 +52,8 @@ def li(n: int) -> dict:
 def test_default_off_and_setting_saves_and_shows(store):
     assert store.setting("strict_site_guards") == "0"
     c = local_client(store)
-    assert "Stricter site guards" in c.get("/settings").text
-    checked = 'name="strict_site_guards" value="1" checked'
+    assert "Keep AI apps off job sites" in c.get("/settings").text
+    checked = 'name="strict_site_guards" value="1" form="settings-main" checked'
     assert checked not in c.get("/settings").text
     r = c.post("/settings", data={"flags_shown": "1", "strict_site_guards": "1"}, follow_redirects=False)
     assert r.status_code == 303 and store.setting("strict_site_guards") == "1"
@@ -71,10 +71,11 @@ def test_settings_connect_and_privacy_pages_say_it_plainly(store):
     for path in ("/settings", "/privacy"):
         html = c.get(path).text
         assert all(d in html for d in SITES)
-        assert "can't control what your AI app does" in html
-    for path in ("/connect", "/settings"):
+    assert "can't control what your AI app does" in c.get("/privacy").text
+    assert "Keep AI apps off job sites" in c.get("/settings").text
+    for path in ("/connect", "/privacy"):
         html = c.get(path).text
-        assert "automated collection isn't allowed" in html and "Stricter site guards" in html
+        assert "automated collection isn't allowed" in html and 'href="/settings#site-guards"' in html
 
 
 def test_instructions_only_mention_it_when_on(store):

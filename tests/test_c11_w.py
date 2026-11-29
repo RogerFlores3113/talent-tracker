@@ -80,16 +80,14 @@ def test_copy_falls_back_to_a_selected_box_with_a_reason():
     assert "The chat app blocked copying" in kit and "readonly" in kit and "f.select()" in kit
     assert "copyText(text,node,status,okText)" in kit
     # callers no longer invent their own failure words
-    for f in ("digest.js", "followups.js", "owed.js"):
+    for f in ("status.js", "agenda.js"):
         assert "Couldn't copy" not in js(f)
 
 
 def test_a_pick_never_sends_on_change():
-    pipe = js("pipeline.js")
-    assert 'sel.addEventListener("change",()=>{go.disabled=!sel.value})' in pipe
-    assert "confirmSend(" in pipe and "Claude makes the move when you send this." in pipe
-    assert "confirmSend(" in js("decide.js") and "Yes, advance" in js("decide.js")
-    assert "confirmSend(" in js("today.js")
+    # a move, an offer or a pass asks first, in place, and only Send sends it to Claude
+    assert "confirmSend(" in js("compare.js") and "Make an offer" in js("compare.js") and "Yes, pass" in js("compare.js")
+    assert "confirmSend(" in js("agenda.js") and "Move to " in js("agenda.js")
 
 
 def test_people_table_has_the_new_columns_and_selection_words():
@@ -101,33 +99,35 @@ def test_people_table_has_the_new_columns_and_selection_words():
 
 def test_views_check_what_the_host_can_do_and_keep_the_result_when_cancelled():
     kit = js("kit.js")
-    assert "function hostCan(" in kit and 'needs:"message"' in js("pipeline.js") + js("jobs.js")
+    assert "function hostCan(" in kit and 'needs:"message"' in js("agenda.js") + js("compare.js")
     assert "What you see is from before." in kit and "if(DATA)" in kit
     assert "id='notice'" in view_html("people")
 
 
 def test_carousel_is_focusable_with_a_hint_and_flips_tell_claude():
     p = js("people.js")
-    assert 'tabindex:many?"0":null' in p and "Click here, then use the arrow keys" in p
+    # Focusable for the arrow keys, with no how-to line under it (docs/STYLE.md: features explain themselves)
+    assert 'tabindex:many?"0":null' in p and "Click here, then use the arrow keys" not in p
     assert "candidate id" in p and "tellClaude(" in p
-    assert "Back to table" in p
+    assert '"Show as cards":"Show as table"' in p  # the table toggle in the header says which way it goes
 
 
 def test_every_refreshable_view_tool_is_listed():
     kit = js("kit.js")
     for t in ("list_jobs", "list_saved_searches", "list_interviews", "status_digest", "list_feedback_owed",
-              "find_duplicates", "list_followups"):
+              "list_followups"):
         assert '"%s"' % t in kit
-    for f, w in (("jobs.js", "refresh:false"), ("digest.js", "refresh:false"), ("owed.js", "refresh:false"),
-                 ("followups.js", "refresh:false"), ("interviews.js", "refresh:false")):
-        assert w not in js(f), f
+    assert '"find_duplicates"' not in kit  # text only, no view
+    for f in ("jobs.js", "status.js", "agenda.js"):
+        assert "refresh:false" not in js(f), f
 
 
 def test_digest_titles_do_not_strand_the_client_name():
-    assert ".preview h2 button.link" in js("kit.css") and "display:inline" in js("kit.css")
+    css = js("kit.css")
+    assert ".paper{" in css and "overflow-wrap:anywhere" in re.search(r"\.paper\{[^}]*\}", css).group(0)
 
 
 def test_no_markup_from_data_and_no_dashes_in_new_wording():
-    for name in ("people", "pipeline", "decide", "interviews", "saved", "duplicates", "shortlist", "today"):
+    for name in ("people", "jobs", "compare", "agenda", "status", "shortlist"):
         h = view_html(name)
         assert "innerHTML" not in h and "—" not in h and "–" not in h, name

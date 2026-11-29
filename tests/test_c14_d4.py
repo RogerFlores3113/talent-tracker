@@ -24,7 +24,10 @@ def test_job_table_has_ticks_bar_and_skills(store):
         store.add_to_pipeline(i, job["id"], "Sourced")
     html = local_client(store).get(f"/jobs/{job['id']}?view=table").text
     assert 'id="bulk-move"' in html and html.count('name="candidate_ids" value=') == 3
-    assert "data-check-all" in html and "Move ticked" in html
+    # the redesign's selection bar: a "Move to…" stage menu and a Move button, off until someone is ticked
+    assert "data-check-all" in html and 'form="bulk-move" data-check-all' in html
+    bar = html.split('id="bulk-move"', 1)[1].split("</form>", 1)[0]
+    assert '<select name="stage" required aria-label="Move to">' in bar and "data-bulk-move-btn disabled>Move</button>" in bar
     assert 'data-skill="python"' in html and f"/jobs/{job['id']}?" in html and "hl=python" in html
 
 

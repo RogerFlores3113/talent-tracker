@@ -1,7 +1,9 @@
-{% macro recipe_buttons(prompt, label="Do it with AI", fill=None, small=False) -%}
+{#- The AI button copies the prompt and opens the AI app. A separate Copy prompt button shows only where copy=True
+    (AI recipes): elsewhere it repeated what the AI button does (docs/STYLE.md). -#}
+{% macro recipe_buttons(prompt, label="Do it with AI", fill=None, small=False, copy=False) -%}
 <div class="recipe-actions{{ ' small' if small }}">
   <button type="button" class="btn ai" data-prompt="{{ prompt }}" {% if fill %}data-fill="{{ fill }}"{% endif %} data-recipe="run">{{ label }}</button>
-  <button type="button" class="btn ghost" data-prompt="{{ prompt }}" {% if fill %}data-fill="{{ fill }}"{% endif %} data-recipe="copy">Copy prompt</button>
+  {% if copy %}<button type="button" class="btn ghost" data-prompt="{{ prompt }}" {% if fill %}data-fill="{{ fill }}"{% endif %} data-recipe="copy">Copy prompt</button>{% endif %}
   <span class="recipe-note fine" role="status"></span>
 </div>
 {%- endmacro %}

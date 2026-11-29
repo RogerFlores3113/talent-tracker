@@ -85,7 +85,7 @@ def test_three_spellings_are_one_row_and_python3_is_suggested(store):
     assert ("python", "python3") in byfirst
     assert ("node", "nodejs") in byfirst  # still only a suggestion
     assert store.skill_alias_map() == {}
-    html = local_client(store).get("/settings").text
+    html = local_client(store).get("/settings/tags").text
     assert html.count("Treat react, react.js, reactjs as one skill") == 1
     assert "Name to keep for react / react.js / reactjs" in html
 
@@ -97,7 +97,7 @@ def test_after_a_merge_a_pair_shows_as_the_group(store):
     pairs = store.skill_lookalikes(50)
     shown = {frozenset((p["a"].lower(), p["b"].lower())) for p in pairs}
     assert frozenset(("react", "reactjs")) in shown and frozenset(("react.js", "reactjs")) not in shown
-    html = c.get("/settings").text
+    html = c.get("/settings/tags").text
     assert "react / reactjs" in html and "react.js / reactjs" not in html
 
 
@@ -119,11 +119,11 @@ def test_not_the_same_is_listed_and_can_be_undone(store):
     c = local_client(store)
     r = c.post("/settings/skill-names/reject", data={"a": "python", "b": "python3"}, follow_redirects=True)
     assert 'id="skill-result"' in r.text
-    html = c.get("/settings").text
+    html = c.get("/settings/tags").text
     assert "Hidden suggestions" in html and "python / python3" in html
     assert "Treat python, python3 as one skill" not in html
     c.post("/settings/skill-names/unreject", data={"a": "python", "b": "python3"})
-    assert "Treat python, python3 as one skill" in c.get("/settings").text
+    assert "Treat python, python3 as one skill" in c.get("/settings/tags").text
 
 
 def test_merge_two_names_you_type_and_legend_and_label_for(store):
@@ -133,7 +133,7 @@ def test_merge_two_names_you_type_and_legend_and_label_for(store):
     assert store.skill_alias_map() == {"nodejs": "node"} and 'id="skill-result"' in r.text
     err = c.post("/settings/skill-names/merge", data={"kept": "node", "alias": "node"}, follow_redirects=True)
     assert "already the same" in err.text
-    html = c.get("/settings").text
+    html = c.get("/settings/tags").text
     assert 'id="skill-type-form"' in html
     assert re.search(r'<input type="radio" id="(keep-\d+-\d+)"[^>]*> <label for="\1"', html)
 

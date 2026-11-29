@@ -80,7 +80,8 @@ def test_person_page_zone_pickers_use_the_full_list_and_matching_names(store):
     html = local_client(store).get(f"/candidates/{cid}").text
     assert html.count('<datalist id="zone-list">') == 1 and '<option value="Asia/Dubai">UTC+04:00</option>' in html
     assert '<select name="tz"' not in html and '<select name="interviewer_tz"' not in html
-    assert "Interviewer's zone <input" in html and "Candidate's zone <input" in html
+    # The log form keeps only what most interviews need; zones live in reschedule and the AI app
+    assert "Interviewer's zone <input" not in html and "Candidate's zone <input" not in html
     assert 'aria-label="Interviewer\'s time zone"' not in html
     # per-session boxes carry the session name; the log form's own boxes are not generic duplicates
     assert 'aria-label="Time zone for the new time of Onsite: system design, blank is mine"' in html
@@ -208,17 +209,25 @@ def test_time_zone_bar_shows_only_when_the_computer_zone_looks_unset(store, monk
 
 
 def test_welcome_wording_is_short_and_the_footer_is_clear(store):
-    html = local_client(store).get("/").text
-    assert "Take a short tour" in html and "Take the full tour with made-up people" in html
+    c = local_client(store)
+    html = c.get("/").text
     assert "full, with demo people" not in html and "never clears" not in html
+    # the redesigned welcome has no tour links; the tour starts from Settings, Tour and demo data
+    tour = c.get("/settings").text.split('id="demo-data"', 1)[1].split("</section>", 1)[0]
+    assert 'name="mode" value="short"><button class="btn" type="submit">Take the tour</button>' in tour
+    assert 'name="mode" value="full"><button class="btn ghost" type="submit">Take the full tour</button>' in tour
+    assert "full, with demo people" not in tour and "never clears" not in tour
 
 
 def test_settings_uses_plain_words_and_a_jump_list(store):
     html = local_client(store).get("/settings").text
-    assert 'aria-label="Settings sections"' in html and 'href="#cautious"' in html and 'href="#ai-apps"' in html
+    # the jump list names sections; Ask before big changes (id="cautious") sits in the AI apps section
+    assert 'aria-label="Settings sections"' in html and 'href="#ai-apps"' in html
+    ai = html.split('id="ai-apps"', 1)[1].split("</section>", 1)[0]
+    assert 'id="cautious"><strong>Ask before big changes</strong>' in ai
     tpl = (SRC / "templates" / "settings.html").read_text()  # the AI apps table only shows once an app has connected
-    assert "Changes made" in tpl and "What it may do" in tpl and "<th>Writes</th>" not in tpl
-    assert "it can't move someone to Hired until you press Keep" in html
+    assert "<th>Changes</th>" in tpl and "What it may do" in tpl and "<th>Writes</th>" not in tpl
+    assert "Moves to Hired or out, and job edits, wait for your OK." in ai
     assert "Turn on <a" not in html.split('id="site-guards"')[1].split("</section>")[0]  # no circular pointer
     assert html.count('<datalist id="zone-list">') == 1
 
@@ -276,8 +285,7 @@ def test_a_note_with_no_name_finds_none_and_paste_fills_the_name(store):
 def test_the_web_form_can_log_an_all_day_interview(store):
     _, cid = _seed(store)
     c = local_client(store)
-    html = c.get(f"/candidates/{cid}").text
-    assert 'name="all_day"' in html and "data-all-day-input" in html
+    # The page form has no All day box any more; the log endpoint (and the AI app) still take one.
     c.post(f"/candidates/{cid}/log", data={"kind": "interview", "body": "Onsite day", "at": "2027-05-04", "all_day": "1"})
     t = [x for x in store.candidate_detail(cid)["timeline"] if x["body"] == "Onsite day"][0]
     assert t["data"]["all_day"] is True and t["data"]["all_day_date"] == "2027-05-04"
@@ -292,7 +300,7 @@ def test_interview_summary_is_capped_with_a_visible_limit(store):
     _, cid = _seed(store)
     c = local_client(store)
     html = c.get(f"/candidates/{cid}").text
-    assert f"can be up to {interviews.SUMMARY_LIMIT} characters" in html and "data-count-note" in html
+    assert f'data-count-limit="{interviews.SUMMARY_LIMIT}"' in html and "data-count-note" in html  # a count shows near the limit
     long = "x" * (interviews.SUMMARY_LIMIT + 1)
     r = c.post(f"/candidates/{cid}/log", data={"kind": "interview", "body": long, "at": "2027-05-04T10:00"},
                follow_redirects=True)

@@ -1,4 +1,5 @@
 """Cycle 4, fixer U: stage outcomes, stage sets, who you hire for, status text, search and paste skills."""
+import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -104,7 +105,7 @@ def test_welcome_and_settings_ask_who_you_hire_for(store):
     r = c.post("/jobs/wording", data={"inhouse": "1", "next": "https://evil.example"}, follow_redirects=False)
     assert r.headers["location"].split("?")[0] == "/jobs"
     page = c.get("/settings").text
-    assert "Who you hire for" in page and 'name="hiring_for" value="own" checked' in page
+    assert "<h2>You hire for</h2>" in page and re.search(r'name="hiring_for" value="own"[^>]*checked', page)
     c.post("/settings", data={"hiring_for": "clients", "pipeline_view": "board"})
     assert not actions.inhouse(store)
     c.post("/settings", data={"hiring_for": "own", "pipeline_view": "board"})
@@ -121,7 +122,7 @@ def test_inhouse_wording_reaches_the_ai_and_the_job_page(store):
     assert digest.startswith("Hiring update for all open jobs")
     assert "Client passed" not in digest and "Marcus" not in digest  # ended stages are left out of the chat digest
     page = local_client(store).get(f"/jobs/{job['id']}").text
-    assert "<summary>Status update</summary>" in page and "for the client" not in page
+    assert "Copy status update</button>" in page and "Copy client update" not in page and "for the client" not in page
     actions.set_inhouse(store, False)
     assert call(server, "status_digest").content[0].text.startswith("Status update for all open jobs")
 
@@ -138,9 +139,12 @@ def test_not_shown_line_is_for_the_recruiter_only(store):
     assert "Private to you, not part of the update: Not shown: Sourced (2)." in out.content[1].text
     digest = call(server, "status_digest")
     assert "Not shown" not in digest.content[0].text and "Backend, Acme: not shown: Sourced (2)" in digest.content[1].text
-    page = local_client(store).get(f"/jobs/{job['id']}").text
-    assert "Only you see this: not shown: Sourced (2)." in page
+    c = local_client(store)
+    page = c.get(f"/jobs/{job['id']}").text  # the job header's Copy client update never carries the line
     assert 'data-copy-text="' in page and "Not shown" not in page.split('data-copy-text="')[1].split('"')[0]
+    client = c.get("/clients/acme").text  # the recruiter-only line sits under the update on the client page
+    assert '<p class="fine no-print recruiter-only" role="note">Only you see this: Not shown: Sourced (2).</p>' in client
+    assert "Not shown" not in client.split('id="report-text">')[1].split("</pre>")[0]
 
 
 def test_rollup_counts_people_not_applications(store):

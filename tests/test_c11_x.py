@@ -179,8 +179,10 @@ def test_in_the_pipeline_wording_and_jobs_without_a_client(store):
     assert "in the pipeline" in jobs and "in play" not in jobs
     assert "No company:" not in jobs
     c = local_client(store)
-    page = c.get("/companies").text
-    assert "Jobs without a client" in page and "No company" not in page
+    # the all-jobs status rollup moved from Companies to the Clients page's Copy status update
+    page = c.get("/clients").text
+    assert "Jobs without a client: 1 open job" in page and "No company" not in page
+    assert "No company" not in c.get("/companies").text
     digest = actions.status_digest(store)
     assert "Jobs without a client: 1 open job, 1 in process" in digest and "No company:" not in digest
 
@@ -188,7 +190,8 @@ def test_in_the_pipeline_wording_and_jobs_without_a_client(store):
 # ------------------------------------------------------------------ 6. Connect page
 def test_connect_comes_before_skills_and_the_plugin_route_is_folded(store):
     page = local_client(store).get("/connect").text
-    assert page.index('id="claude-panel"') < page.index('id="skills-panel"') < page.index('id="try-asking"')
+    # the redesign: Claude Desktop, then "Then try asking", then the Skills panel folded inside "Other apps"
+    assert page.index('id="claude-panel"') < page.index('id="try-asking"') < page.index('id="other-apps"') < page.index('id="skills-panel"')
     folded = page.split('id="skills-other-ways"', 1)[1]
     assert "/plugin install talent-search@talent-tracker" in folded and "Check it worked" in page
     assert "Which one should I pick?" not in page and 'id="plugin-steps"' not in page
@@ -389,7 +392,9 @@ def test_skip_tour_ends_in_one_click_and_never_covers_a_field():
 BANNER = "Times are in UTC. Set your time zone in Settings."
 
 
-def test_zone_banner_shows_while_unset_on_interviews_and_the_loop_page(store):
+def test_zone_banner_shows_while_unset_on_interviews_and_the_loop_page(store, monkeypatch):
+    # the banner only shows on a computer whose clock says UTC; pretend so, so the test runs the same everywhere
+    monkeypatch.setattr(reports, "computer_on_utc", lambda: True)
     jid = store.add_job("Welder", stages=INHOUSE)["id"]
     c = local_client(store)
     for path in ("/interviews", "/interviews?view=month", f"/jobs/{jid}/loop"):

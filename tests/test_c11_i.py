@@ -11,7 +11,9 @@ from talent.mcp_server import build_server
 from talent.mcp_views import RESOURCE_META, URIS, tool_meta, versioned_uri, view_html
 
 INHOUSE = list(actions.STAGE_SETS["inhouse"][1])
-VIEWS = {"interviews": "list_interviews", "owed": "list_feedback_owed", "duplicates": "find_duplicates"}
+# Interviews and Feedback owed are tabs of the Agenda view; find_duplicates answers in text only (no view).
+VIEWS = {"agenda": "list_interviews"}
+TOOL_VIEWS = {"list_interviews": "agenda", "list_feedback_owed": "agenda"}
 
 
 def call(server, tool, **args):
@@ -58,8 +60,9 @@ def test_each_tool_has_its_view_and_the_views_are_clean():
 def test_tools_carry_the_resource_uri_and_resources_are_registered(store):
     server = build_server(store)
     tools = {t.name: t for t in anyio.run(server.list_tools)}
-    for name, tool in VIEWS.items():
+    for tool, name in TOOL_VIEWS.items():
         assert tools[tool].meta["ui"]["resourceUri"] == versioned_uri(name)
+    assert not (tools["find_duplicates"].meta or {}).get("ui")  # text only
     uris = {str(r.uri) for r in anyio.run(server.list_resources)}
     assert {versioned_uri(n) for n in VIEWS} <= uris
 
@@ -127,13 +130,9 @@ def test_verdict_words_skills_use_are_accepted(store, word):
 
 
 def test_the_views_use_real_controls_and_ask_claude_instead_of_writing():
-    js = view_html("interviews")
-    for word in ("Record feedback", "Reschedule", "Cancel", "Open in Talent Search", "Clash", "Feedback owed", "Today", "Tomorrow",
-                 "lean yes", "lean no", "strong yes", "add_interview_feedback", "update_interview", "aria-pressed"):
+    js = view_html("agenda")  # the Interviews and Feedback owed tabs
+    for word in ("Record it", "Reschedule", "Clash", "Feedback owed", "Interviews", "No interviewer named",
+                 "add_interview_feedback", "update_interview", "aria-current"):
         assert word in js, word
-    owed = view_html("owed")
-    assert "Copy nudge" in owed and "Log feedback" in owed and "Mark chased" in owed and "could you add your feedback on" in owed
-    dup = view_html("duplicates")
-    assert "Compare and merge in Talent Search" in dup and "Not the same people" in dup
-    for h in (js, owed, dup):
-        assert 'callTool("add_' not in h and 'callTool("update_' not in h  # views never write directly
+    assert "Copy nudge" in js and "Log feedback" in js and "could you add your feedback on" in js
+    assert 'callTool("add_' not in js and 'callTool("update_' not in js  # views never write directly

@@ -1021,7 +1021,7 @@ def action_items(store: Store, now: datetime | None = None) -> dict[str, Any]:
             items.append({
                 "key": f"thin:{j['id']}", "kind": "thin", "rank": 3, "when": j["updated_at"],
                 "title": says(j), "detail": "", "job_id": j["id"], "jobs": [j],
-                "href": f"/jobs/{j['id']}?find=1#find-people",  # opens the job's "Find new people with AI" prompt
+                "href": f"/jobs/{j['id']}?find=1#find-people",  # lands on the job's Find people with AI button
             })
         elif thin:
             items.append({

@@ -52,9 +52,9 @@ def test_restore_says_nothing_when_no_labels_moved(disk_store):
 def test_full_csv_is_labelled_for_own_records(ready):
     store, job, ana, c = ready
     page = c.get("/settings").text
-    assert re.search(r'href="/export\.csv"[^>]*>[^<]*private tags and notes', page)
-    assert "do not send it to anyone" in page
-    assert "—" not in page.split('id="full-csv-note"')[1].split("</p>")[0]
+    link = re.search(r'<a href="/export\.csv"[^>]*>[^<]*private tags and notes[^<]*</a>', page)
+    assert link and "keep it to yourself" in link.group(0)  # the warning rides on the link itself
+    assert "—" not in link.group(0)
     assert "Recruiter: Priya" in c.get("/export.csv").content.decode("utf-8-sig")  # contents unchanged
 
 
@@ -125,15 +125,18 @@ def test_settings_jump_bar_has_private_tags(ready):
     store, job, ana, c = ready
     page = c.get("/settings").text
     nav = page.split('aria-label="Settings sections"')[1].split("</nav>")[0]
-    assert 'href="#private-tags"' in nav and "Private tags" in nav
+    assert 'href="#tags"' in nav and "Tags and skills" in nav
+    tags = page.split('id="tags"')[1].split("</section>")[0]
+    assert 'href="/settings/tags#private-tags"' in tags and "Private tags" in tags
 
 
 def test_share_page_and_edit_form_link_to_private_tags(ready):
     store, job, ana, c = ready
     share = c.get("/candidates/share", params={"ids": str(ana["id"])}).text
-    assert re.search(r'href="/settings#private-tags"', share)
+    assert re.search(r'href="/settings/tags#private-tags"', share)
+    # The edit form's hint link was cut (no instruction text); the field itself stays, with its title.
     form = c.get(f"/candidates/{ana['id']}?edit=1").text
-    assert re.search(r'href="/settings#private-tags"', form)
+    assert re.search(r'<input type="text" name="private_tags"[^>]*title="Only on this computer', form)
 
 
 def test_edit_save_that_diverts_labels_says_how_many(ready):

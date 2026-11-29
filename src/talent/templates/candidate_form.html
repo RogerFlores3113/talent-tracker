@@ -3,27 +3,16 @@
 {% block title %}{{ 'Edit ' ~ c.name if c.id else 'Add a candidate' }} · Talent Search{% endblock %}
 {% block body %}
 {% if not c.id and not from_paste %}
-<h1>Add candidates</h1>
-<div class="options">
-  <a class="option" href="/connect"><strong>From LinkedIn, with your AI app</strong><span>Paste a profile link into Claude and say “save this person to Talent Search”.</span></a>
-  <a class="option" href="/paste"><strong>Paste a resume or profile</strong><span>We fill what we can. You check it before it's saved.</span></a>
-  <a class="option" href="/import"><strong>Import a CSV</strong><span>From Excel, Google Sheets or another tracker.</span></a>
-  <a class="option on" href="#form"><strong>Type it in</strong><span>The form below.</span></a>
-</div>
-<h2 id="form">Type it in</h2>
+{% set add_tab = 'type' %}{% include "_add_head.html" %}
 {% elif from_paste %}
-<h1>Check the details</h1>
-<p class="lead">We filled in what we could find. Fix anything that's off, then save.</p>
+{% set add_tab = 'paste' %}{% include "_add_head.html" %}
 {% if found is defined %}<p class="fine" id="paste-found"><strong>Found:</strong> {{ found | join(', ') if found else 'nothing we could read' }}.{% if missing and found %} <strong>Not found:</strong> {{ missing | join(', ') }}.{% endif %}</p>{% endif %}
 {% if hints %}<ul class="fine" id="paste-hints">{% for h in hints %}<li>{{ h }}</li>{% endfor %}</ul>{% endif %}
 {% if dupe and dupe_name_differs %}<p class="flash warn" id="paste-name-differs" role="alert">The email or LinkedIn in this text already belongs to <a href="/candidates/{{ dupe.id }}">{{ dupe.name }}</a>, but the text says {{ c.name }}. They may be two different people, or one person's details were pasted under another's. Nothing is added to {{ dupe.name }} unless you choose it: saving as it is will be refused. Check the name, email and LinkedIn below, or open {{ dupe.name }} first.</p>
 {% elif dupe %}<p class="flash warn">Looks like <a href="/candidates/{{ dupe.id }}">{{ dupe.name }}</a> is already here. {{ 'They are already saved, and saving will add these details to their profile.' if dupe_same_id else "Open them first, so you don't add the same person twice." }}</p>{% endif %}
-<details class="panel"><summary>Rather let AI read the whole thing?</summary>
-  <p class="fine">Claude fills every field, including work history and skills.</p>
-  {{ recipe_buttons(prompt, "Do it with AI") }}
-</details>
 {% else %}
-<h1>Edit {{ c.name }}</h1>
+<p class="fine crumbs"><a href="/candidates">Candidates</a> / <a href="/candidates/{{ c.id }}">{{ c.name }}</a> /</p>
+<div class="page-head"><h1>Edit {{ c.name }}</h1></div>
 {% endif %}
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 {% if same_name %}<section class="panel" id="same-name" role="alert">
@@ -37,32 +26,42 @@
   {% if job_id %}<p class="fine">Add them to this job also fills in their empty details from what you typed. Nothing they have is replaced.</p>{% endif %}
   <p class="fine">Someone new with the same name? Use Create anyway below.</p>
 </section>{% endif %}
+<section class="panel" id="form">
 <form class="form" method="post" action="{{ '/candidates/' ~ c.id if c.id else '/candidates' }}">
   {% if c.id %}<button type="submit" class="sr-only" tabindex="-1" aria-hidden="true">Save</button>{% endif %}
   {% if job_id %}<input type="hidden" name="job_id" value="{{ job_id }}">{% endif %}
-  {% for f, label, kind in [
-      ('name','Name','text'), ('current_title','Current title','text'), ('current_company','Company','text'),
-      ('location','Location','text'), ('email','Email','email'), ('phone','Phone','tel'),
-      ('linkedin_url','LinkedIn URL','text'), ('website','Website or GitHub','text'),
-      ('source','Where you found them','text'), ('last_contacted_at','Last contacted (date)','date')] %}
-  {% set v = c[f] or '' %}
-  {% set fe = (field_errors or {}).get(f) %}
-  <label>{{ label }}<input type="{{ 'text' if f == 'email' else kind }}"{{ ' inputmode="email" autocomplete="off"' if f == 'email' }} name="{{ f }}" value="{{ v[:10] if kind == 'date' else v }}" {{ 'required' if f == 'name' and not c.id }}{% if fe %} aria-invalid="true" aria-describedby="err-{{ f }}"{% endif %}>{% if fe %}<span class="error" id="err-{{ f }}">{{ fe }}</span>{% endif %}</label>
-  {% endfor %}
-  <label class="wide">Other emails (one per line; delete a line to remove it)<textarea name="other_emails" rows="2" placeholder="a personal or older address"{% if (field_errors or {}).get('other_emails') %} aria-invalid="true" aria-describedby="err-other_emails"{% endif %}>{{ c.other_emails | join('\n') if c.other_emails is iterable and c.other_emails is not string else (c.other_emails or '') }}</textarea>{% if (field_errors or {}).get('other_emails') %}<span class="error" id="err-other_emails">{{ field_errors.other_emails }}</span>{% endif %}</label>
-  {% set links_err = (field_errors or {}).get('links') %}
-  <label class="wide">Other links (one per line: GitHub, portfolio, Google Scholar...)<textarea name="links" rows="3" placeholder="https://github.com/their-name" spellcheck="false" autocomplete="off"{% if links_err %} aria-invalid="true" aria-describedby="err-links"{% endif %}>{{ c.links | join('\n') if c.links is iterable and c.links is not string else (c.links or '') }}</textarea>{% if links_err %}<span class="error" id="err-links">{{ links_err }}</span>{% endif %}</label>
-  <label class="wide">Skills (comma separated)<input type="text" name="tags" value="{{ c.tags | join(', ') if c.tags is not string else c.tags }}" placeholder="python, sql, leadership"></label>
+  {% macro field(f, label, kind, wide=False, ph='') %}{% set v = c[f] or '' %}{% set fe = (field_errors or {}).get(f) %}
+  <label class="{{ 'wide' if wide }}">{{ label }} <input type="{{ 'text' if f == 'email' else kind }}"{{ ' inputmode="email" autocomplete="off"' if f == 'email' }} name="{{ f }}" value="{{ v[:10] if kind == 'date' else v }}"{% if ph %} placeholder="{{ ph }}"{% endif %} {{ 'required' if f == 'name' and not c.id }}{% if fe %} aria-invalid="true" aria-describedby="err-{{ f }}"{% endif %}>{% if fe %}<span class="error" id="err-{{ f }}">{{ fe }}</span>{% endif %}</label>
+  {%- endmacro %}
+  {{ field('name', 'Name', 'text') }}
+  {{ field('email', 'Email', 'email') }}
+  {{ field('current_title', 'Title', 'text') }}
+  {{ field('current_company', 'Company', 'text') }}
+  {{ field('location', 'Location', 'text') }}
+  {{ field('phone', 'Phone', 'tel') }}
+  {{ field('linkedin_url', 'LinkedIn', 'text', True, 'https://linkedin.com/in/…') }}
+  <label class="wide">Skills <input type="text" name="tags" value="{{ c.tags | join(', ') if c.tags is not string else c.tags }}" placeholder="python, sql, leadership"></label>
   {% if c.id and c.tags and c.tags is not string %}<div class="wide make-private" role="group" aria-label="Move a skill to this person's private tags">
-    <span class="fine">Skills go into shares and exports. Move a label of your own to private tags. This saves your other changes first.</span>
-    {% for t in c.tags %}<button class="btn small" type="submit" name="make_private" value="{{ t }}" aria-label="Make {{ t }} private for this person">Make private: {{ t }}</button>{% endfor %}
+    <span class="fine">Make private:</span>
+    {% for t in c.tags %}<button class="btn small" type="submit" name="make_private" value="{{ t }}" aria-label="Make {{ t }} private for this person">{{ t }}</button>{% endfor %}
   </div>{% endif %}
-  <label class="wide">Private tags (only on this computer, comma separated)<input type="text" name="private_tags" value="{{ c.private_tags | join(', ') if c.private_tags is iterable and c.private_tags is not string else (c.private_tags or '') }}" placeholder="Recruiter: Priya, sourced-nov" aria-describedby="private-tags-help"><span class="fine" id="private-tags-help">Private tags never go into shares, exports, client write-ups or anything sent to an AI app.</span></label>
-  <p class="fine wide"><a href="/settings#private-tags">Manage Private tags in Settings</a></p>
-  <label class="wide">About (search looks here first)<textarea name="about" rows="6">{{ c.about or '' }}</textarea></label>
-  <label class="wide">Work history, one role per line: Title | Company | Start | End
-    <textarea name="work_history" rows="4" placeholder="Senior Engineer | Stripe | 2021 | now">{{ history_text }}</textarea></label>
+  <label class="wide">About <textarea name="about" rows="6">{{ c.about or '' }}</textarea></label>
+  {% set more_err = (field_errors or {}).get('other_emails') or (field_errors or {}).get('links') or (field_errors or {}).get('website') %}
+  <details class="wide more-fields"{{ ' open' if more_err or history_text or c.private_tags or c.other_emails or c.links }}>
+    <summary class="small">More fields</summary>
+    <div class="form">
+    {{ field('website', 'Website or GitHub', 'text') }}
+    {{ field('source', 'Where you found them', 'text') }}
+    {{ field('last_contacted_at', 'Last contacted', 'date') }}
+    <label class="wide">Other emails, one per line <textarea name="other_emails" rows="2" placeholder="a personal or older address"{% if (field_errors or {}).get('other_emails') %} aria-invalid="true" aria-describedby="err-other_emails"{% endif %}>{{ c.other_emails | join('\n') if c.other_emails is iterable and c.other_emails is not string else (c.other_emails or '') }}</textarea>{% if (field_errors or {}).get('other_emails') %}<span class="error" id="err-other_emails">{{ field_errors.other_emails }}</span>{% endif %}</label>
+    {% set links_err = (field_errors or {}).get('links') %}
+    <label class="wide">Other links, one per line <textarea name="links" rows="3" placeholder="https://github.com/their-name" spellcheck="false" autocomplete="off"{% if links_err %} aria-invalid="true" aria-describedby="err-links"{% endif %}>{{ c.links | join('\n') if c.links is iterable and c.links is not string else (c.links or '') }}</textarea>{% if links_err %}<span class="error" id="err-links">{{ links_err }}</span>{% endif %}</label>
+    <label class="wide">Private tags <input type="text" name="private_tags" value="{{ c.private_tags | join(', ') if c.private_tags is iterable and c.private_tags is not string else (c.private_tags or '') }}" placeholder="Recruiter: Priya, sourced-nov" title="Only on this computer: never in shares, exports, write-ups or anything sent to an AI app"></label>
+    <label class="wide">Work history, one role per line <textarea name="work_history" rows="4" placeholder="Senior Engineer | Stripe | 2021 | now">{{ history_text }}</textarea></label>
+    </div>
+  </details>
   <div class="actions">{% if same_name %}<button class="btn primary" type="submit" name="create_anyway" value="1">Create anyway</button>{% else %}<button class="btn primary" type="submit">Save</button>{% endif %}
-    <a class="btn" href="{{ '/candidates/' ~ c.id if c.id else '/' }}">Cancel</a></div>
+    <a class="btn ghost" href="{{ '/candidates/' ~ c.id if c.id else '/candidates' }}">Cancel</a></div>
 </form>
+</section>
 {% endblock %}

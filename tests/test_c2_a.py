@@ -160,7 +160,8 @@ def test_sample_copy_mentions_backup_and_kept_work(store):
     c = local_client(store)
     c.post("/sample-data")
     page = c.get("/settings").text
-    assert "takes a backup first" in page and "Your own data stays" not in page
+    assert "A backup is saved first" in page and "anything you added or changed is kept" in page
+    assert "Your own data stays" not in page
     assert "Your own data stays" not in c.get("/").text
 
 
@@ -184,11 +185,12 @@ def test_delete_backs_up_and_names_the_person(store):
 
 def test_settings_deletes_old_backups(store):
     c = local_client(store)
-    assert "No backups yet." in c.get("/settings").text
+    page = c.get("/settings").text
+    assert "Automatic backups 0" in page and "Delete old backups" not in page  # empty state hidden
     importers.backup_before_import(store)
     importers.backup_before_import(store, reason="delete")
     page = c.get("/settings").text
-    assert "Delete old backups" in page and "are 2 backups" in page
+    assert "Delete old backups" in page and "Automatic backups 2" in page and "Delete all 2 automatic backups?" in page
     r = c.post("/settings/backups/delete", follow_redirects=False)
     assert notice(r) == "Deleted 2 backups." and backups() == []
 
