@@ -4,6 +4,18 @@ All notable changes to Talent Search. Newest first.
 
 ## [Unreleased]
 
+### Look
+- Talent Search has its own app icon now, on Windows, macOS and Linux, and as the browser tab icon, instead of the default Python icon.
+
+### Privacy
+- Bug reports and the Claude Desktop connection report now take out your username in file paths, your computer's name, keys and tokens, IP addresses and the contents of AI messages in Claude Desktop's log, on top of names, emails, phone numbers, links and note text. The page you were on is trimmed to its path.
+
+### Docs
+- The README is rewritten for release, with install steps per system, a features list and a plain privacy section. Developer notes moved to docs/DEVELOPING.md.
+
+### Tests
+- A years-of-experience test no longer depends on today's date.
+
 ## [0.3.0] - 2026-11-29
 
 ### Look

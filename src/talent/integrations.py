@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from . import recipes
 from .paths import data_dir, is_frozen
 
 SERVER_KEY = "talent-search"
@@ -850,7 +851,8 @@ def claude_status(path: Path | None = None, spec: LaunchSpec | None = None) -> d
     }
 
 
-def claude_report(status: dict[str, Any] | None = None, test: dict[str, Any] | None = None) -> str:
+def claude_report(status: dict[str, Any] | None = None, test: dict[str, Any] | None = None,
+                  private: dict[str, list] | None = None) -> str:
     """Everything we know about the Claude Desktop hookup as plain text to paste into a bug report. Runs a fresh
     launch test unless one is given. The web page and `check-claude` print this same text."""
     from . import __version__
@@ -885,16 +887,32 @@ def claude_report(status: dict[str, Any] | None = None, test: dict[str, Any] | N
         lines.append(status["quarantine"])
     lines.append(f"Claude's logs folder: {status['logs_dir']}")
     if status["log_tail"]:
-        lines += ["End of Claude Desktop's log for talent-search:", *[f"  {ln}" for ln in status["log_tail"]]]
+        lines += ["End of Claude Desktop's log for talent-search:",
+                  *[f"  {_log_line(ln)}" for ln in status["log_tail"]]]
     if test is None:
         lines.append("Launch test: not run (no entry to start).")
     else:
         lines.append("Launch test: " + result_line(test))
         if not test["ok"]:
-            lines += [f"  {ln}" for ln in test["stderr_tail"][-10:]]
+            lines += [f"  {_log_line(ln)}" for ln in test["stderr_tail"][-10:]]
         if test["stray_stdout"]:
-            lines.append("It also printed text that isn't part of the protocol: " + test["stray_stdout"][0][:160])
-    return "\n".join(lines)
+            lines.append("It also printed text that isn't part of the protocol: "
+                         + _log_line(test["stray_stdout"][0][:160]))
+    text = "\n".join(lines)
+    try:  # a report must never fail because scrubbing failed; fall back to the generic scrubbers
+        return recipes.scrub_report_text(text, private)
+    except Exception:  # noqa: BLE001
+        try:
+            return recipes.scrub_generic(text)
+        except Exception:  # noqa: BLE001
+            return "The report could not be cleaned of private details, so it was left out."
+
+
+def _log_line(line: str) -> str:
+    try:
+        return recipes.scrub_log_line(line)
+    except Exception:  # noqa: BLE001
+        return "[message content removed]"
 
 
 # ---------------------------------------------------------- self-repair at start

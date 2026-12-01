@@ -433,7 +433,8 @@ def test_full_report_route_and_text(store, tmp_path, monkeypatch):
     c = local_client(store)
     assert "Show full report" in c.get("/connect").text
     html = c.post("/connect/claude/report").text
-    assert 'data-copy-from="claude-report-text"' in html and str(p) in html
+    # The user folder in the path is scrubbed on Windows, so check only the end of the path.
+    assert 'data-copy-from="claude-report-text"' in html and str(Path(p.parent.name) / p.name) in html
     assert "Launch test: Checked" in html
     text = integrations.claude_report()
     assert "talent-search entry:" in text and "command:" in text

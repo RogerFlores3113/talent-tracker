@@ -26,7 +26,7 @@ def people(store):
         name="Ana Ruiz", current_title="Machine Learning Engineer", current_company="Acme", location="Remote, US",
         about="Python and Go. Machine learning at scale.", tags=["python", "go"], email="ana@x.com",
         linkedin_url="https://linkedin.com/in/anaruiz", source="LinkedIn",
-        work_history=[{"title": "ML Engineer", "company": "Acme", "start": "Jan 2022", "end": "present"}])["id"]
+        work_history=[{"title": "ML Engineer", "company": "Acme", "start": "Jan 2022", "end": "Dec 2025"}])["id"]
     ids["ben"] = store.add_candidate(
         name="Ben Cole", current_title="Technical Recruiter", current_company="Hirely", location="New York, NY",
         about="Python recruiter. Go to market.", tags=["python"], email="ben@x.com", source="Referral")["id"]
@@ -190,7 +190,7 @@ def test_remote_filter_reads_location_and_tags(store, people):
 
 
 def test_years_filter_min_and_max_and_people_without_history(store, people):
-    # Ana: Jan 2022 to now. Cy: 2012-2016 and Mar 2015-Dec 2020 overlap = 2012 to 2020 = 9 years. Ben, Di: none.
+    # Ana: Jan 2022 to Dec 2025 = 4 years (a fixed end, so the test does not age). Cy: 2012-2016 and Mar 2015-Dec 2020 overlap = 2012 to 2020 = 9 years. Ben, Di: none.
     assert names(store.search_candidates("", exp_min=5)) == ["Cy Dee"]  # no history is left out when a minimum is set
     assert names(store.search_candidates("", exp_min=1)) == ["Ana Ruiz", "Cy Dee"]
     assert names(store.search_candidates("", exp_max=3)) == ["Ben Cole", "Di Fox"]  # no history counts as under a max

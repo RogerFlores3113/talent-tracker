@@ -582,7 +582,14 @@ def main(argv: list[str] | None = None) -> None:
             if target == "claude":
                 status = integrations.claude_status()
                 test = integrations.test_launch(status["entry"]) if status["entry"] else None
-                text = integrations.claude_report(status, test)
+                try:
+                    from . import recipes
+                    from .store import Store
+
+                    private = recipes.report_private(Store(db_path()))
+                except Exception:  # noqa: BLE001  fall back to the generic scrubbers
+                    private = None
+                text = integrations.claude_report(status, test, private=private)
                 ok = status["connected"] and bool(test and test["ok"])
                 if sys.stdout is None:  # the windowed Windows app has no console to print to
                     out = data_dir() / "connect-report.txt"

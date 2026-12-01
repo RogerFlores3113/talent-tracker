@@ -1,25 +1,79 @@
-# Talent Search
+<p align="center">
+  <img src="docs/assets/icon.png" alt="Talent Search app icon" width="128" height="128">
+</p>
 
-A candidate database for recruiters that lives on your own computer. Search it
-instantly in your web browser, track each job's pipeline, and let Claude
-Desktop, Codex or a local model in LM Studio find, save and update candidates
-for you in plain English.
+<h1 align="center">Talent Search</h1>
 
-- **Download, install, done.** No terminal, no accounts, no servers.
-- **Fast search** across names, titles, companies, locations and each person's
-  "about" summary. Shorthand like `sf`, `nyc` and `swe` just works.
-- **Jobs with your own stages.** A board and a table for each job, a Today page for
-  what needs you, interviews, offers, and reports for your clients.
-- **Works with your AI app.** One button connects Claude Desktop, Codex or LM Studio.
-  Then ask *"Who do I have in Austin with Rust experience?"* or paste a LinkedIn link
-  and say *"Save this person to Talent Search"*.
-- **Your data stays yours.** One file on your computer, no telemetry. The AI can never
-  delete anything.
+<p align="center">
+  A candidate database for recruiters that lives on your own computer.<br>
+  Search it fast, track every job's pipeline, and let your AI app do the typing.
+</p>
 
-See [CHANGELOG.md](CHANGELOG.md) for everything in each version.
+<p align="center">
+  <a href="https://github.com/RogerFlores3113/talent-tracker/actions/workflows/ci.yml"><img src="https://github.com/RogerFlores3113/talent-tracker/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <a href="https://github.com/RogerFlores3113/talent-tracker/releases/latest"><img src="https://img.shields.io/github/v/release/RogerFlores3113/talent-tracker?label=release" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/macOS-Apple%20Silicon-lightgrey" alt="macOS on Apple Silicon">
+  <img src="https://img.shields.io/badge/Windows-10%20and%2011-lightgrey" alt="Windows 10 and 11">
+  <img src="https://img.shields.io/badge/Linux-x86__64-lightgrey" alt="Linux x86_64">
+  <img src="https://img.shields.io/badge/telemetry-none-2f6b3b" alt="No telemetry">
+</p>
+
+<p align="center">
+  <a href="https://github.com/RogerFlores3113/talent-tracker/releases/latest"><b>Download</b></a>
+  &nbsp;·&nbsp;
+  <a href="#install">Install</a>
+  &nbsp;·&nbsp;
+  <a href="#connect-claude">Connect Claude</a>
+  &nbsp;·&nbsp;
+  <a href="#privacy">Privacy</a>
+</p>
+
+---
+
+Talent Search keeps your candidates, jobs and clients in one file on your computer. You use it
+in your web browser. Connect Claude Desktop, ChatGPT desktop, Codex or a local model in LM Studio
+and you can ask in plain English: *"Who do I have in Austin with Rust experience?"* Or paste a
+LinkedIn link and say *"Save this person to Talent Search."*
+
+- **Download, install, done.** No terminal needed, no accounts, no servers.
+- **Free to use.** No paywall.
+- **Your data stays yours.** One file on your computer, no telemetry. The AI can never delete anything.
 
 **Requirements:** macOS on Apple Silicon (M1 or later) for now, Windows 10 or 11 (64-bit),
 or Linux x86_64.
+
+## Features
+
+**Search**
+- Fast search across names, titles, companies, locations and each person's "about" summary.
+- Shorthand like `sf`, `nyc` and `swe` just works.
+- Saved searches, and filters for skill, source, client and stage.
+
+**Jobs and pipeline**
+- A board and a table for each job, with stages you name yourself.
+- A Today page that shows what needs you: follow-ups, stuck candidates, feedback owed.
+- Shortlists and outreach tracking (messaged, replied, reply rate) for each job.
+
+**Interviews and offers**
+- An interview calendar by month or week, with a plan of sessions for each job.
+- Finalists side by side, with the offer or pass decision in one place.
+- Export interviews to your calendar as `.ics`.
+
+**Clients and reports**
+- A page for each client with its jobs, upcoming interviews and funnel.
+- A client update you can copy, export and mark as sent.
+- A Companies list of everyone who works, or used to work, at each company.
+
+**Works with your AI app**
+- One button connects Claude Desktop, ChatGPT desktop, Codex or LM Studio.
+- Six playbooks (sourcing, triage, interviews, outreach, pipeline reviews, feedback and decisions) and seven starter commands come with the connection.
+- Cards and tables show right in the chat. The AI has no way to delete anything.
+
+**Import and export**
+- Import people from a CSV, or paste a resume.
+- Export candidates as CSV, and download a full backup any time.
+
+See [CHANGELOG.md](CHANGELOG.md) for everything in each version.
 
 ## Install
 
@@ -237,7 +291,7 @@ See First run for the folder. **Settings > Download a backup** saves a complete 
 while the app is running. **Export candidates as CSV** gives a spreadsheet copy.
 
 **How do I update?**
-Run the one-line install command again (see Install above), which closes the app and
+Run the one-line install command again (see [Install](#install) above), which closes the app and
 replaces it. Or download the new version and replace the app yourself (drag the new one
 onto Applications and choose Replace, or replace the folder). Your data is kept in its own folder. Press
 **Connect** again if you moved the app.
@@ -255,10 +309,34 @@ backup first if you might want it back). If you connected an AI app, remove the
 
 ## Privacy
 
-Everything is stored in one file on your computer. The app listens only on 127.0.0.1,
-has no accounts, no telemetry and no update checks. The only data that leaves your
-computer is what your AI app sends to its own model when you ask it to use Talent
-Search, and the AI can never delete anything.
+Short version: your data stays on your computer. The app itself only asks GitHub for the newest
+version number, and anything else leaves only through an AI app you use or a bug report you submit.
+
+**Where your data lives.** In one SQLite file on your computer. It is not encrypted, so turn on
+disk encryption (FileVault, BitLocker or LUKS) if the computer holds anything sensitive. The app
+only listens on your own computer (127.0.0.1) and has no accounts.
+
+**What the app does not do.** No telemetry, no analytics, no crash reporting. The app never calls
+an AI service by itself.
+
+**What can leave your computer:**
+
+1. **The update check.** When it starts, and every 6 hours after, the app asks GitHub for the
+   latest release. GitHub sees your IP address and the app version. Turn it off in **Settings**.
+2. **Your AI app.** When you connect Claude Desktop, ChatGPT desktop or Codex, whatever the AI
+   reads from Talent Search (names, emails, notes, offers) goes to that AI provider, under your
+   own account and their terms. LM Studio runs on your computer, so it stays here. On first
+   launch, the downloaded app adds itself to Claude Desktop and Codex if they are installed; remove
+   it there (see above) if you don't want that. The bundled AI
+   skills may also ask your AI app to search the web, using job titles, skills and locations.
+3. **Bug reports.** Nothing is sent unless you open the prefilled GitHub issue and press Submit.
+   Before that, the app takes emails, phone numbers, links, saved people's names, job titles,
+   client and company names, note text, your username in file paths, keys and tokens, and AI
+   message contents out of the logs. It shows you exactly what will be sent.
+4. **Typesense (optional).** Off unless you set it up yourself.
+
+The app has its own **Privacy** page (open it from the footer). A fuller Data Protection Notice is
+coming.
 
 ## For developers
 
@@ -266,69 +344,21 @@ Requires [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync --all-groups
-uv run talent                # start the app and open the browser (http://127.0.0.1:8765)
-uv run talent serve --port 8800   # pick the port (add --no-browser for the server only)
-uv run talent open           # open and unlock the running app's window in your browser
-uv run talent sample-data    # load made-up candidates
-uv run talent mcp            # MCP server over stdio (AI apps run this)
-uv run talent connect-claude # or connect-codex / connect-lmstudio: write the AI app's MCP config
-uv run talent check-claude   # full report on the Claude Desktop connection (exit 0 when healthy)
-uv run talent import-csv people.csv   # or export-csv out.csv
-uv run pytest -q
+uv run talent      # start the app and open the browser
+uv run pytest -q   # run the tests
 ```
 
-Dev data lives in `./data/` (override with `TALENT_DATA_DIR`).
+Dev data lives in `./data/` (override with `TALENT_DATA_DIR`). The full command list, how to
+build the desktop app, how to make a release, the optional Typesense mirror and a tour of the code
+are in [docs/DEVELOPING.md](docs/DEVELOPING.md). How the app should look and read is in
+[docs/STYLE.md](docs/STYLE.md).
 
-Build the desktop app (on the target OS):
+## Contributing
 
-```bash
-uv run pyinstaller packaging/talent-search.spec --noconfirm
-```
+Issues and pull requests are welcome. Run `uv sync` and `uv run pytest -q` before you open a pull
+request. Found a bug while using the app? Report it from the app (**Settings** or the **Report a
+problem** page), so the report is scrubbed of your data before it goes anywhere.
 
-On a Mac, make the disk image the same way CI does:
+## License
 
-```bash
-codesign --force --deep -s - "dist/Talent Search.app"
-mkdir dmg-staging && cp -R "dist/Talent Search.app" dmg-staging/ && ln -s /Applications dmg-staging/Applications
-hdiutil create -volname "Talent Search" -srcfolder dmg-staging -ov -format UDZO TalentSearch-mac.dmg
-```
-
-CI (`.github/workflows/ci.yml`) runs tests on Linux, Windows and macOS, builds the
-Mac `.app` (as a `.dmg` and a zip), the Windows folder (zip) and the Linux folder
-(`.tar.gz`), smoke-tests the MCP server and the one-click connect inside each build,
-runs `install.sh` / `install.ps1` against each fresh build and smoke-tests the installed copy,
-and publishes a GitHub Release when you push a `v*` tag.
-
-### Making a release
-
-1. Add a `## [X.Y.Z] - date` section to `CHANGELOG.md` (it becomes the release notes).
-2. Bump the version in `pyproject.toml`, `src/talent/__init__.py` and
-   `packaging/talent-search.spec`, then run `uv lock`.
-3. Commit, then `git tag vX.Y.Z && git push origin main vX.Y.Z`.
-4. CI builds every download and attaches them to the release.
-   `python packaging/release_notes.py vX.Y.Z` previews the notes and fails if the
-   changelog section is missing.
-
-### Optional: Typesense
-
-Built-in search (SQLite FTS5) needs nothing extra. To mirror into Typesense for
-typo tolerance and facets, set `TYPESENSE_URL` and `TYPESENSE_API_KEY`, then run
-`uv run talent reindex`. If Typesense goes down, search falls back to built-in.
-
-### Layout
-
-```
-src/talent/
-  store.py            SQLite schema, migrations, candidates/jobs/stages/timeline, FTS5 search
-  actions.py          Today's action items (computed on read, toggled in Settings)
-  importers.py        CSV import/export and the local paste-a-resume parser
-  recipes.py          ready-made AI prompts, Claude deep link, GitHub issue links
-  mcp_views.py        MCP Apps in-chat views (candidate, results, board, today)
-  typesense_index.py  optional Typesense mirror (outbox drain) + search fallback
-  mcp_server.py       MCP tools, prompts and view resources (no delete tools)
-  web.py              FastAPI app (HTMX pages + JSON API), localhost-only guard
-  integrations.py     one-click Claude Desktop / Codex / LM Studio config
-  cli.py              entry point: app (default), serve, mcp, sample-data, import/export, reindex
-packaging/            PyInstaller spec, entry script, MCP smoke test, release notes script
-docs/DESIGN.md        architecture, data model, roadmap, hosting research
-```
+Talent Search is free to use. License: to be confirmed.
