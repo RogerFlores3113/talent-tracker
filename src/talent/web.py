@@ -4757,7 +4757,11 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
     def connect_report(request: Request):
         """Everything we know about the Claude Desktop hookup, with a fresh test, as text to paste into a bug report."""
         try:
-            text = integrations.claude_report()
+            try:
+                private = recipes.report_private(store)
+            except Exception:  # noqa: BLE001  the database's words must never stop the report
+                private = None
+            text = integrations.claude_report(private=private)
         except Exception as exc:
             integrations.log_failure(exc)
             text = "We couldn't put the report together: " + integrations.friendly_error(exc)

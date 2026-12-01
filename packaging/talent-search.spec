@@ -13,6 +13,10 @@ import sys
 from PyInstaller.utils.hooks import collect_submodules
 
 HERE = SPECPATH                       # .../packaging
+ICONS = os.path.join(HERE, "icons")
+ICO = os.path.join(ICONS, "talent-search.ico")        # Windows
+ICNS = os.path.join(ICONS, "talent-search.icns")      # macOS
+PNG = os.path.join(ICONS, "talent-search-256.png")    # Linux (the folder app has no embedded icon; install.sh uses the png)
 SRC = os.path.join(HERE, "..", "src")
 
 hidden = (
@@ -45,7 +49,7 @@ app_exe = EXE(
     name="Talent Search" if sys.platform != "linux" else "talent-search",
     console=sys.platform == "linux",
     upx=False,          # UPX breaks macOS codesign and trips Windows antivirus
-    icon=None,          # TODO: app icon (icns / ico)
+    icon=ICO if sys.platform == "win32" else ICNS if sys.platform == "darwin" else None,
 )
 
 executables = [app_exe]
@@ -56,6 +60,7 @@ if sys.platform == "win32":
         name="talent-search-mcp",
         console=True,
         upx=False,
+        icon=ICO,
     )
     executables.append(mcp_exe)
 
@@ -67,5 +72,6 @@ if sys.platform == "darwin":
         name="Talent Search.app",
         bundle_identifier="dev.rogerflores.talentsearch",
         version="0.3.0",
+        icon=ICNS,
         info_plist={"NSHighResolutionCapable": True, "LSUIElement": False},
     )
