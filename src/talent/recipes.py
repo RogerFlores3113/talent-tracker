@@ -6,8 +6,11 @@ prompts the AI app can list on its own.
 """
 from __future__ import annotations
 
+import getpass
+import ipaddress
 import platform
 import re
+import socket
 import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -210,6 +213,100 @@ _PRIVATE = (
     (re.compile(r"(?<![\w.])(?!\d{4}-\d{2}-\d{2})\+?\(?\d[\d\s().-]{7,}\d(?![\w.])"), "[phone removed]"),
 )
 
+# ----------------------------------------------------- generic scrubbers (every report path)
+_USER_PATHS = (
+    re.compile(r"(?i)(/(?:Users|home)/)(?!\[user\])[^/\\\s:*?\"<>|]+"),
+    re.compile(r"(?i)([A-Za-z]:[\\/]+Users[\\/]+)(?!\[user\])[^/\\\s:*?\"<>|]+"),
+)
+_SECRETS = (
+    re.compile(r"\beyJ[\w-]{5,}\.[\w-]{5,}\.[\w-]{5,}"),  # JWT
+    re.compile(r"\bsk-ant-[\w-]{8,}"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{16,}"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{16,}"),
+    re.compile(r"\bgithub_pat_\w{16,}"),
+    re.compile(r"\bxox[abprs]-[\w-]{8,}"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"(?i)(?<![\w/.-])[0-9a-f]{32,}(?![\w/-])"),
+    re.compile(r"(?<![\w/.+=-])(?=[A-Za-z_-]*\d)[A-Za-z0-9+_-]{32,}={0,2}(?![\w/+-])"),
+)
+_BEARER = re.compile(r"(?i)\bBearer\s+[\w.~+/=-]{8,}")
+_ASSIGNED = re.compile(r"(?i)([\"']?\b(?:api[_-]?key|access[_-]?token|auth[_-]?token|token|password|passwd|secret|"
+                       r"client[_-]?secret)[\"']?\s*[=:]\s*)[\"']?[^\s\"',;&)}\]]+")
+_IPV4 = re.compile(r"(?<![\w.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\w.]*\w)")
+_IPV6 = re.compile(r"(?<![\w:])(?:[0-9A-Fa-f:]*::[0-9A-Fa-f:]*|(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4})(?![\w:])")
+_GENERIC_NAMES = frozenset("localhost localdomain root user users admin administrator ubuntu debian runner default "
+                           "test guest home".split())
+
+
+def _machine_words() -> list[tuple[str, str]]:
+    """The OS user name and computer name, as (word, label). Never raises; generic values are skipped."""
+    found: list[tuple[str, str]] = []
+    for getter, label in ((getpass.getuser, "[user]"), (socket.gethostname, "[host]")):
+        try:
+            value = (getter() or "").strip()
+        except Exception:  # noqa: BLE001
+            continue
+        for word in {value, value.split(".")[0]}:
+            if len(word) >= 3 and word.casefold() not in _GENERIC_NAMES:
+                found.append((word, label))
+    return found
+
+
+def _ip_sub(match: re.Match) -> str:
+    try:
+        ip = ipaddress.ip_address(match.group(0))
+    except ValueError:
+        return match.group(0)
+    return match.group(0) if ip.is_loopback else "[ip removed]"
+
+
+def scrub_generic(text: str) -> str:
+    """Take out what any report must not carry whatever it says: home-folder user names in paths, the OS user
+    name and computer name, keys and tokens, and IP addresses (loopback stays)."""
+    if not text:
+        return text or ""
+    for pattern in _USER_PATHS:
+        text = pattern.sub(lambda m: m.group(1) + "[user]", text)
+    text = _BEARER.sub("Bearer [secret removed]", text)
+    for pattern in _SECRETS:
+        text = pattern.sub("[secret removed]", text)
+    text = _ASSIGNED.sub(lambda m: m.group(1) + "[secret removed]", text)
+    text = _IPV4.sub(_ip_sub, text)
+    text = _IPV6.sub(_ip_sub, text)
+    for word, label in sorted(_machine_words(), key=lambda w: -len(w[0])):
+        text = re.sub(r"(?<![\w-])" + re.escape(word) + r"(?![\w-])", label, text, flags=re.I)
+    return text
+
+
+_JSON_START = re.compile(r"\{|\[\s*[{\[\"]")
+_JSON_METHOD = re.compile(r'"method"\s*:\s*"([\w/.-]{1,60})"')
+_JSON_ID = re.compile(r'"id"\s*:\s*(\d{1,12}|"[\w-]{1,40}")')
+_JSON_FRAGMENT = re.compile(r'^\s*(?:"[^"]*"\s*:|[\]}{,]|"[^"]*",?\s*$)')
+
+
+def scrub_log_line(line: str) -> str:
+    """A log or stderr line without its JSON payload (tool arguments and results can hold candidate data).
+    The prefix stays, and so do the JSON-RPC method and id."""
+    line = line or ""
+    m = _JSON_START.search(line)
+    if not m and not _JSON_FRAGMENT.match(line):
+        return scrub_generic(line)
+    if not m:
+        return "[message content removed]"
+    kept = []
+    if (meth := _JSON_METHOD.search(line)):
+        kept.append(f"method: {meth.group(1)}")
+    if (ident := _JSON_ID.search(line)):
+        kept.append(f"id: {ident.group(1).strip(chr(34))}")
+    tail = f" ({', '.join(kept)})" if kept else ""
+    return scrub_generic(line[:m.start()]) + "[message content removed]" + tail
+
+
+def scrub_report_text(text: str, private: dict[str, list] | None = None, names: Iterable[str] = ()) -> str:
+    """The whole-text scrub for a report: the generic scrubbers, then saved names, jobs, companies and notes
+    (when private is given), then emails, phones and links."""
+    return _scrub_all(text, list(names), private)
+
 
 def _scrub(text: str) -> str:
     """Take out anything that looks like an email, phone number or link before it goes in a public issue."""
@@ -347,6 +444,7 @@ REPORT_AREAS = ("search", "saving people", "pipeline and stages", "interviews", 
 
 def _scrub_all(text: str, names: list[str], private: dict[str, list] | None, strict: bool = False) -> str:
     private = private or {}
+    text = scrub_generic(text)
     text = _scrub_notes(text, private.get("notes") or ())
     text = _scrub_phrases(text, private.get("phrases") or ())
     text = _scrub_names(text, [*names, *(private.get("names") or ())])
@@ -355,17 +453,27 @@ def _scrub_all(text: str, names: list[str], private: dict[str, list] | None, str
     return _scrub(text)
 
 
+def _clean_where(where: str) -> str:
+    """Only the page path: no query string or fragment, no scheme or host, at most 80 characters."""
+    where = (where or "").strip()
+    if re.match(r"(?i)^[a-z][a-z0-9+.-]*://", where):
+        where = urlsplit(where).path or "/"
+    where = re.split(r"[?#]", where, maxsplit=1)[0].strip()
+    return where[:80] or "app"
+
+
 def issue_text(summary: str, details: str = "", where: str = "app", names: Iterable[str] = (),
                private: dict[str, list] | None = None, strict: bool = False) -> tuple[str, str]:
     """The (title, body) a problem report would have, with emails, phones, links, the names of saved
     candidates (pass them as names), and, with private (see report_private), job titles, client and company
     names and text copied from notes taken out. This is exactly what the GitHub link carries."""
     names = list(names)
+    where = _clean_where(where)
     title = _scrub_all((summary or "Problem report").strip(), names, private, strict)[:120]
     details = _scrub_all(details or "", names, private, strict)
     body = (
         f"**What happened**\n{details.strip() or title}\n\n"
-        f"**Where**\n{where}\n\n"
+        f"**Where**\n{_scrub_all(where, names, private, strict)}\n\n"
         f"**Version**\n{environment_line()}\n\n"
         "_Please remove anything private (names, emails, notes) before submitting._"
     )

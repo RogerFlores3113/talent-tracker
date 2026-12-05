@@ -183,7 +183,14 @@ Comment=A candidate database for recruiters
 Exec="$EXE"
 Terminal=false
 Categories=Office;
+Icon=talent-search
 DESKTOP
+    # The icon: PyInstaller 6 keeps bundled data under _internal, so look for it rather than assume a path.
+    ICON_SRC="$(find "$APP_DIR" -name icon-256.png 2>/dev/null | head -n 1 || true)"
+    if [ -n "$ICON_SRC" ] && [ -f "$ICON_SRC" ]; then
+      ICON_DIR="$HOME/.local/share/icons/hicolor/256x256/apps"
+      mkdir -p "$ICON_DIR" 2>/dev/null && cp "$ICON_SRC" "$ICON_DIR/talent-search.png" 2>/dev/null || true
+    fi
     say "Added a Talent Search entry to your applications menu, and the command talent-search"
   fi
 

@@ -20,6 +20,7 @@ Ask of every element: does it earn its keep? Is it obvious without being explain
 - No gradients, glows, emoji or decorative icons on new elements. The header gradient is the theme's and stays the one exception; buttons are solid.
 - AI actions ("Find people with AI", "Refresh with AI") use `.btn.ai`: solid violet (`--ai`), the only violet in the app. Only AI actions get it, so a person can tell at a glance which buttons hand work to their AI app. Don't put a "Copy prompt" button beside it on pages; copying a prompt lives on AI recipes.
 - At most one primary button per view.
+- The app icon source is `packaging/icons/talent-search.svg`; rebuild the .ico, .icns and .png outputs with `scripts/make_icons.py`. The icon is for the app and the browser tab, never a visible element in the UI.
 - Use the CSS tokens in `static/style.css` so every theme follows. Never hard-code a color, size, space or corner:
   - Type: `--fs-xs` 12 (the smallest), `--fs-sm` 13 for secondary and dense text, `--fs-md` 15 for text you read first and anything typed, `--fs-lg` 17, `--fs-xl` 22. No 14px.
   - Space: `--space-*` for every gap, margin and padding. rem only for widths and breakpoints.
