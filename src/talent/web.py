@@ -43,7 +43,7 @@ from .store import (CANDIDATE_FIELDS, CHANGE_KIND, CHANGE_SOURCES, DEFAULT_SETTI
                     JOB_EXTRA_FIELDS, JOB_STATUSES, STAGE_OUTCOMES, TIMELINE_KINDS, NotFound,
                     HL_END, HL_START, Store, _labels, dropped_text, fold_name, interview_label, interview_note, snippet_html,
                     join_tags, split_tags, to_dt)
-from .store import as_local, parse_when, same_person_name
+from .store import as_local, merge_stage_text, parse_when, same_person_name
 from .store import BATCH_KINDS, DEFAULT_THEME, THEMES, saved_theme
 from .store import COLORS, DIVERTED, LOCAL_VIEW, clean_color, next_color
 from .typesense_index import SearchService, TypesenseIndex, env_status
@@ -1149,28 +1149,19 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                 return back(request, "/candidates", error="Type the stage to move them to. Nothing was moved.")
             job = job_or_404(int(raw_job))
             try:
-                stage = store.resolve_stage(job["id"], str(form.get("stage") or "").strip())
+                res = bulkmove.move_many(store, job["id"], ids, str(form.get("stage") or "").strip(), by="app",
+                                         skip_ended=form.get("include_ended") != "1", backup=True)
             except ValueError as exc:
                 return back(request, "/candidates", error=f"{exc} Nobody was moved.")
-            moved = same = 0
-            skipped_names: list[str] = []
-            for cid in ids:
-                row = store._row("SELECT stage FROM applications WHERE candidate_id = ? AND job_id = ?", (cid, job["id"]))
-                if row is None:
-                    skipped_names.append(str(cid))
-                    continue
-                if row["stage"] == stage["name"]:
-                    same += 1
-                    continue
-                store.move_stage(cid, job["id"], stage["name"], by="app")
-                moved += 1
-            notice = f"Moved {moved} {'person' if moved == 1 else 'people'} to {stage['name']} in {job['title']}."
-            if same:
-                notice += f" {same} {'was' if same == 1 else 'were'} already there."
-            if skipped_names:
-                k = len(skipped_names)
-                notice += (f" Skipped {k} {'person' if k == 1 else 'people'} who {'is' if k == 1 else 'are'} not in "
-                           "this job. Use Add to job for them.")
+            missing = res.pop("missing")
+            notice = bulkmove.summary({**res, "missing": 0}).replace(
+                f"to {res['stage']}.", f"to {res['stage']} in {job['title']}.", 1)
+            if missing:
+                notice += (f" Skipped {missing} {'person' if missing == 1 else 'people'} who {'is' if missing == 1 else 'are'}"
+                           " not in this job. Use Add to job for them.")
+            if res["batch_id"]:
+                notice += " A backup was saved first, and you can undo this move in one go under Changes."
+                return back(request, "/candidates", notice=notice, link=("Open Changes", "/changes"))
             return back(request, "/candidates", notice=notice)
         return back(request, "/candidates", error=f"Pick what to do with the {who}: set a color, add a tag, add to a job, move a stage, or export.")
 
@@ -1622,16 +1613,19 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         except ValueError as exc:
             return RedirectResponse("/candidates/duplicates?" + urlencode({"flash_error": str(exc)}), status_code=303)
         groups = merged = skipped = 0
+        stage_lines: list[str] = []
         for keep_id, members in chosen:
             res = duplicates.merge_cluster(store, keep_id, members)
             groups += 1 if res["merged"] else 0
             merged += res["merged"]
             skipped += len(res["skipped"])
+            stage_lines += res.get("stage_lines") or []
         notice = (f"Merged {merged} profile{'' if merged == 1 else 's'} into {groups} "
                   f"{'person' if groups == 1 else 'people'}. A backup was saved first, so it can be put back from "
                   "Settings, Automatic backups.")
         if skipped:
             notice += f" {skipped} could not be merged and {'was' if skipped == 1 else 'were'} left alone."
+        notice += duplicates.stage_notice(stage_lines)
         return RedirectResponse("/candidates/duplicates?" + urlencode({"notice": notice}), status_code=303)
 
     @app.post("/candidates/duplicates/dismiss-cluster")
@@ -1696,6 +1690,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         notice = f"Merged {n} pair{'' if n == 1 else 's'}. A backup was saved first."
         if res["skipped"]:
             notice += f" {len(res['skipped'])} could not be merged and were left alone."
+        notice += duplicates.stage_notice(res.get("stage_lines") or [])
         return RedirectResponse("/candidates/duplicates?" + urlencode({"notice": notice}), status_code=303)
 
     def _current_pairs() -> dict[tuple[int, int], dict[str, Any]]:
@@ -1757,6 +1752,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         notice = f"Merged {n} pair{'' if n == 1 else 's'}. One backup was saved first for all of them."
         if res["skipped"]:
             notice += f" {len(res['skipped'])} could not be merged and were left alone."
+        notice += duplicates.stage_notice(res.get("stage_lines") or [])
         return RedirectResponse("/candidates/duplicates?" + urlencode({"notice": notice}), status_code=303)
 
     @app.post("/candidates/duplicates/dismiss-many")
@@ -1991,11 +1987,13 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                 return HTMLResponse(f'<li class="fine" role="status">Not merged: {html_escape(str(exc))}</li>')
             return RedirectResponse(f"/candidates/{candidate_id}?{urlencode({'flash_error': str(exc)})}",
                                     status_code=303)
+        m = cand["_merged"]
+        stage_text = (" " + merge_stage_text(m["stages"])) if m.get("stages") else ""
         if is_htmx(request):
             return HTMLResponse(f'<li class="fine" role="status">Merged {html_escape(other["name"])} into '
                                 f'<a href="/candidates/{candidate_id}">{html_escape(cand["name"])}</a>. Their emails are now '
-                                f'{html_escape(", ".join(store.all_emails(candidate_id)))}. A backup was saved first.</li>')
-        m = cand["_merged"]
+                                f'{html_escape(", ".join(store.all_emails(candidate_id)))}.{html_escape(stage_text)} '
+                                'A backup was saved first.</li>')
         bits = [f"filled {_labels(m['filled'])}"] if m["filled"] else []
         if m["timeline"]:
             bits.append(f"moved {m['timeline']} timeline entr{'y' if m['timeline'] == 1 else 'ies'}")
@@ -2006,6 +2004,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         if m.get("dropped"):
             notice += (" Kept this profile's values where both had one. The other profile had "
                        + dropped_text(m["dropped"], 120) + ". This is noted on the timeline.")
+        notice += stage_text
         notice += " A backup was saved first."
         return RedirectResponse(f"/candidates/{candidate_id}?{urlencode({'notice': notice})}", status_code=303)
 
@@ -2314,10 +2313,12 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             except Exception:  # a preview that can't be worked out never blocks the import
                 preview = None
         up_path = imports_dir() / f"{token}.csv"
-        text = importers.decode(up_path.read_bytes()) if up_path.is_file() else None
+        raw = up_path.read_bytes() if up_path.is_file() else None
+        text = importers.decode(raw) if raw is not None else None
         if preview:
             _save_lists(token, "preview", preview, text)
-        return page(request, "import.html", step="map", token=token, line_note=importers.line_note(text, len(rows)) if text else "", header=header, rows=rows[:5], total=len(rows),
+        return page(request, "import.html", step="map", token=token, line_note=importers.line_note(text, len(rows)) if text else "",
+                    encoding_note=importers.encoding_note(raw, text) if raw is not None else "", header=header, rows=rows[:5], total=len(rows),
                     mapping=mapping, targets=importers.IMPORT_TARGETS, labels=importers.TARGET_LABELS,
                     years_cols={i for i, h in enumerate(header) if mapping[i] == "note"
                                 and importers._norm_header(h) in importers._YEARS_HEADERS},
@@ -2368,7 +2369,9 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         if up is None:
             return page(request, "import.html", step="upload", error="That upload expired. Choose the file again.")
         token, path = up
-        file_text = importers.decode(path.read_bytes())
+        raw = path.read_bytes()
+        file_text = importers.decode(raw)
+        enc_note = importers.encoding_note(raw, file_text)
         header, rows = importers.read_csv(file_text)
         mapping = _form_mapping(form, header)
         source = str(form.get("source") or "CSV import").strip()[:80] or "CSV import"
@@ -2411,7 +2414,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                     for i in result.get("new_job_ids") or [] if i in ask]
         return page(request, "import.html", step="done", result=result, token=token, private_moved=sum(counter),
                     headline=importers.result_headline(result, len(rows)),
-                    line_note=importers.line_note(file_text, len(rows)),
+                    line_note=importers.line_note(file_text, len(rows)), encoding_note=enc_note,
                     panels=importers.result_panels(result), new_jobs=new_jobs[:30],
                     closed_lines=importers.closed_job_lines(result),
                     new_skill_pairs=len({tuple(sorted((x["a"].lower(), x["b"].lower()))) for x in store.skill_lookalikes(1000)} - pairs_before))

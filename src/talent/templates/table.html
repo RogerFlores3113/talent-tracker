@@ -155,7 +155,8 @@
     <label>Stage <input type="text" name="stage" list="bulk-stages" placeholder="First stage" maxlength="80"></label>
     <datalist id="bulk-stages">{% for st in stage_choices or [] %}<option value="{{ st }}">{% endfor %}</datalist>
     <button class="btn" type="submit" name="action" value="job">Add to job</button>
-    <button class="btn" type="submit" name="action" value="move" data-confirm="Move the ticked people who are in this job to the stage you typed? People not in the job are skipped.">Move stage</button>
+    <button class="btn" type="submit" name="action" value="move" data-confirm="Move the ticked people who are in this job to the stage you typed? People not in the job are skipped, and so are people who are hired, rejected or withdrawn there unless you ticked the box to move them too. A backup is saved first and you can undo it under Changes.">Move stage</button>
+    <label class="check inline-label"><input type="checkbox" name="include_ended" value="1"> <span>Also move hired, rejected and withdrawn people</span></label>
     <label>Tag <input type="text" name="tag" placeholder="e.g. python" maxlength="60" autocomplete="off"></label>
     <button class="btn" type="submit" name="action" value="tag">Add tag</button>
   </div>
