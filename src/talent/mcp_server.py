@@ -41,7 +41,7 @@ from .mcp_views import LEGACY_TEMPLATE, MIME, RESOURCE_META, legacy_name, tool_m
 from . import private_tags, searchquery
 from . import picks as pickmod
 from .paths import app_url
-from .links import MAX_LINKS, clean_links, fold_link_args, link_label, stored_links, text_line
+from .links import MAX_LINKS, clean_links, fold_link_args, link_label, mail_href, stored_links, text_line
 from .store import (clean_color, clean_duration, AI_CLEAR_CAP, AI_NOTE_CAP, AI_OVERWRITE_CAP, CHANGE_SOURCES, NOTE_LIMIT, INTERVIEW_OUTCOME_LABELS, JOB_STATUSES, MERGE_OVERWRITES,
                     TIMELINE_KINDS, FEEDBACK_LIMIT, _EMAIL_RE, KIND_ALIASES, IdentityConflict, NotFound, Store, _labels, linkedin_lead_tool,
                     looks_like_name, normalize_linkedin, now_iso, parse_when, quoted, same_person_name, snippet_text, split_tags,
@@ -109,6 +109,17 @@ except what you read.
 - If a tool fails or the app misbehaves, tell the recruiter, and if they have a GitHub account offer them the
   link from report_problem (it opens a prefilled issue they review; never include candidate details).
 """
+
+def email_warning(sent: Any, saved: Any) -> str:
+    """A warning (the save still goes through) when the email just saved isn't one plain address, e.g.
+    "x@b.com?bcc=..." : the app shows it as text and never makes a mail link of it. "" otherwise."""
+    sent = (sent or "").strip() if isinstance(sent, str) else ""
+    if not sent or (str(saved or "").strip().casefold() != sent.casefold()) or mail_href(sent):
+        return ""
+    return (f"Saved, but the email {sent[:80]!r} isn't one plain address (it has characters such as ? & % / or "
+            "spaces), so the app shows it as text, not as a link to write to them. Ask the recruiter to check it; "
+            "fix it with update_candidate if it's wrong.")
+
 
 def playbook_lines() -> str:
     """The skills, as playbooks every connected app gets with the connection (nothing to add or upload)."""
@@ -1920,6 +1931,9 @@ def build_server(store: Store, search: SearchService | None = None) -> FastMCP:
         if guarded:  # the switch is on and this person is from a listed site
             out["site_guard_note"] = site_guard.result_note(guarded)
             notes.append(out["site_guard_note"])
+        if (warn := email_warning(data.get("email"), cand.get("email"))):
+            out["email_warning"] = warn
+            notes.append(warn)
         body = _candidate_text(view, note=False)
         text = "\n".join([f"{status}. {DATA_NOTE}", body, *notes])
         return _result(text, out)
@@ -4600,22 +4614,23 @@ def build_server(store: Store, search: SearchService | None = None) -> FastMCP:
         Opening it sends nothing; the recruiter reviews and submits it on GitHub (they need a GitHub account).
         Give a short summary (200 characters at most) and the area. There is no free-text details field: describe
         the problem only, never candidate names, clients, job titles, emails or notes. Anything that looks like an
-        email, phone number, link, street address or person's name, a saved candidate's name, a job title, a
-        client or company name, or text copied from a note is taken out before the link is made. Show the
-        recruiter `preview`: it is exactly what the link carries.
+        email, phone number, link, street address, pay or money figure or person's name, a saved candidate's name
+        (any case), a private tag, a job title, a client or company name, or text copied from a note is taken out
+        before the link is made; `removed` says what was. Show the recruiter `preview`: it is exactly what the
+        link carries.
         """
         area = (area or "other").strip().lower()
         area = area if area in recipes.REPORT_AREAS else "other"
         text = " ".join((summary or "").split())[:recipes.REPORT_SUMMARY_LIMIT]
         private = recipes.report_private(store)
         details = f"{text}\n\nArea: {area}"
-        title, body = recipes.issue_text(text, details, where="MCP / AI app", private=private, strict=True)
-        return {"url": recipes.issue_url(text, details, where="MCP / AI app", private=private, strict=True),
-                "preview": {"title": title, "body": body},
+        report = recipes.issue_report(text, details, where="MCP / AI app", private=private, strict=True)
+        taken = recipes.removed_line(report["removed"])
+        return {"url": report["url"],  # made only from the scrubbed title and body below
+                "preview": {"title": report["title"], "body": report["body"]},
+                "removed": report["removed"],
                 "tell_the_user": "Here is exactly what the report says (preview). Open the link to review and submit "
-                                 "it on GitHub; nothing is sent until you do. Emails, phone numbers, links, street "
-                                 "addresses, names, job titles, client and company names, and note text were taken "
-                                 "out; check for anything else private."}
+                                 "it on GitHub; nothing is sent until you do. " + taken}
 
     # --------------------------------------------------------------- prompts
     @mcp.prompt(title="Plan my day")

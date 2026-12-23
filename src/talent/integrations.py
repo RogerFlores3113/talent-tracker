@@ -480,18 +480,42 @@ def lmstudio_connected(path: Path | None = None) -> bool:
 
 
 # ------------------------------------------------------------------ Claude Code
+# A word PowerShell passes on as it is, unquoted: no spaces, quotes, $, backtick, comma, semicolon, braces, @ etc.
+_PS_BARE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_+=:./\\-]*|--?[A-Za-z][A-Za-z0-9-]*")
+# PowerShell takes the curly quotes as single quotes too, so each is doubled inside a single-quoted word.
+_PS_QUOTES = "'\u2018\u2019\u201a\u201b"
+
+
+def powershell_quote(word: str) -> str:
+    """One word for a PowerShell command line: as it is when that is safe, else in single quotes (nothing inside
+    single quotes is expanded; a quote is written twice). '--' is quoted too, as Windows PowerShell 5.1 drops a
+    bare '--' on its way to a program."""
+    if word and word != "--" and _PS_BARE.fullmatch(word):
+        return word
+    return "'" + "".join(ch * 2 if ch in _PS_QUOTES else ch for ch in word) + "'"
+
+
 def claude_code_command(spec: LaunchSpec | None = None, windows: bool | None = None) -> str:
     """The one terminal command that adds our MCP server to Claude Code for every project (user scope).
 
+    The server name comes before the --env pairs: --env takes any number of values and would read the name as
+    one more (Claude Code then answers "Invalid environment variable format"). Quoted for the shell the person
+    pastes it into: POSIX shells on Mac and Linux, PowerShell on Windows.
+
     Claude Code keeps its own MCP list and reads no file we could safely write, so the person runs this once."""
     spec = spec or mcp_launch_spec()
-    parts = ["claude", "mcp", "add", "--transport", "stdio", "--scope", "user"]
+    parts = ["claude", "mcp", "add", "--transport", "stdio", "--scope", "user", SERVER_KEY]
     for k, v in spec.env.items():
         parts += ["--env", f"{k}={v}"]
-    parts += [SERVER_KEY, "--", spec.command, *spec.args]
+    parts += ["--", spec.command, *spec.args]
     if sys.platform == "win32" if windows is None else windows:
-        return subprocess.list2cmdline(parts)
+        return " ".join(powershell_quote(p) for p in parts)
     return shlex.join(parts)
+
+
+def claude_code_shell(windows: bool | None = None) -> str:
+    """Where the Claude Code command is pasted, as the Connect page says it."""
+    return "PowerShell" if (sys.platform == "win32" if windows is None else windows) else "a terminal"
 
 
 # ------------------------------------------------------------------ Codex

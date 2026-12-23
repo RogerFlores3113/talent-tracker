@@ -56,13 +56,13 @@ def test_claude_code_command_adds_our_server_for_every_project():
     spec = LaunchSpec("/Applications/Talent Search.app/Contents/MacOS/talent-search", ["mcp"],
                       {"TALENT_DATA_DIR": "/Users/ana/Library/Application Support/Talent Search"})
     cmd = claude_code_command(spec, windows=False)
-    assert cmd.startswith("claude mcp add --transport stdio --scope user --env ")
+    assert cmd.startswith("claude mcp add --transport stdio --scope user talent-search --env ")
     assert "'TALENT_DATA_DIR=/Users/ana/Library/Application Support/Talent Search'" in cmd
-    assert cmd.endswith("talent-search -- '/Applications/Talent Search.app/Contents/MacOS/talent-search' mcp")
+    assert cmd.endswith(" -- '/Applications/Talent Search.app/Contents/MacOS/talent-search' mcp")
     win = claude_code_command(LaunchSpec(r"C:\Program Files\Talent Search\talent-search-mcp.exe", ["mcp"],
                                          {"TALENT_DATA_DIR": r"C:\Users\Ana\AppData\Local\Talent Search"}),
                               windows=True)
-    assert '"C:\\Program Files\\Talent Search\\talent-search-mcp.exe" mcp' in win
+    assert "'C:\\Program Files\\Talent Search\\talent-search-mcp.exe' mcp" in win
 
 
 def test_connect_page_shows_the_claude_code_command(store):

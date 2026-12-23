@@ -1843,6 +1843,8 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         if sum(counter):
             params.update(notice=_moved_line(sum(counter)), notice_href="/settings/tags#private-tags",
                           notice_href_text="Private tags in Settings")
+        if (odd := _odd_email_line(data.get("email"), cand.get("email"))):
+            params["notice"] = " ".join(x for x in (params.get("notice"), odd) if x)
         dest = f"/candidates/{cand['id']}" + ("?" + urlencode(params) if params else "")
         return RedirectResponse(dest, status_code=303)
 
@@ -1913,11 +1915,14 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         moved = sum(counter)
         if moved:
             notes.append(_moved_line(moved))
+        if "email" in data and (odd := _odd_email_line(data.get("email"), (store.get_candidate(candidate_id) or {}).get("email"))):
+            notes.append(odd)
         if not notes:
             return RedirectResponse(f"/candidates/{candidate_id}", status_code=303)
-        return RedirectResponse(f"/candidates/{candidate_id}?" + urlencode(
-            {"notice": " ".join(notes), "notice_href": "/settings/tags#private-tags", "notice_href_text": "Private tags in Settings"}),
-            status_code=303)
+        params = {"notice": " ".join(notes)}
+        if make_private or moved:
+            params.update(notice_href="/settings/tags#private-tags", notice_href_text="Private tags in Settings")
+        return RedirectResponse(f"/candidates/{candidate_id}?" + urlencode(params), status_code=303)
 
     @app.post("/candidates/{candidate_id}/color")
     async def set_candidate_color(request: Request, candidate_id: int):
@@ -4714,10 +4719,10 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                         env_line=recipes.environment_line(), where=str(form.get("where") or ""))
         details, where = str(form.get("details") or ""), str(form.get("where") or "app")
         private = recipes.report_private(store)
-        link = recipes.issue_url(summary, details, where=where, private=private)
-        title, body = recipes.issue_text(summary, details, where=where, private=private)
-        return page(request, "report.html", link=link, summary=summary, env_line=recipes.environment_line(),
-                    where=str(form.get("where") or ""), preview_title=title, preview_body=body)
+        report = recipes.issue_report(summary, details, where=where, private=private)
+        return page(request, "report.html", link=report["url"], summary=summary, env_line=recipes.environment_line(),
+                    where=str(form.get("where") or ""), preview_title=report["title"], preview_body=report["body"],
+                    removed_line=recipes.removed_line(report["removed"]))
 
     # ----------------------------------------------------- AI app setup
     def fit_app(status: dict[str, Any] | None = None) -> str:
@@ -4746,6 +4751,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             stdio_args=" ".join(integrations.mcp_launch_spec().args),
             stdio_data_dir=integrations.mcp_launch_spec().env.get("TALENT_DATA_DIR", ""),
             claude_code_command=integrations.claude_code_command(),
+            claude_code_shell=integrations.claude_code_shell(),
             skill_status=[skills.status(t) for t in skills.TARGETS],
             skill_names=skills.skill_names(),
             skills_source=str(skills.source_dir()),
@@ -5036,6 +5042,16 @@ def _bad_email_fields(data: dict[str, Any], others: list[str]) -> dict[str, str]
     if wrong:
         out["other_emails"] = f"{wrong[0][:60]!r} doesn't look like an email address. Fix that line or delete it."
     return out
+
+
+def _odd_email_line(sent: Any, saved: Any) -> str:
+    """A notice (the save still goes through) when the email just saved isn't one plain address, so the page shows
+    it as text and makes no mail link of it. "" otherwise."""
+    sent = str(sent or "").strip()
+    if not sent or str(saved or "").strip().casefold() != sent.casefold() or mail_href(sent):
+        return ""
+    return (f"Saved. The email {sent[:60]!r} isn't one plain address (it has characters such as ? & % or /), so "
+            "it shows as text, not as a link to write to them. Check it.")
 
 
 def _bad_link_fields(data: dict[str, Any]) -> dict[str, str]:

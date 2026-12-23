@@ -24,8 +24,11 @@ def who(store: Store, *, cap: bool = False, possessive: bool = False) -> str:
 
 
 # Tools whose replies other hands own (the lists, digests and reports): their text is left as it is.
+# get_playbook hands out the skill files word for word: they are instructions to the AI, where "the recruiter" is
+# the person and "you" the AI, so a rewrite would make the AI read itself as the one who decides and sends.
+# (The MCP prompts for the playbooks and starter commands are not tool calls, so nothing here touches them.)
 SKIP_TOOLS = frozenset({"list_jobs", "list_saved_searches", "list_followups", "status_digest", "client_report",
-                        "list_interviews", "find_duplicates"})
+                        "list_interviews", "find_duplicates", "get_playbook"})
 
 
 # Verbs that follow "the recruiter" and change form after "you".
