@@ -291,7 +291,10 @@ _SKIP_KEYS = frozenset({"id", "app_url", "at", "at_local", "created_at", "update
                         "nudge", "close_out_hint", "summary_note", "app_name", "suggested_step", "pending_review",
                         "stages", "stage_outcomes", "query", "suggestion", "corrected", "count", "next_step", "hint",
                         # sentences Talent Search writes itself (never text from outside): not scanned, never taint
-                        "time_zone_note", "when_notes", "hl", "highlight", "skill_aliases", "pick_tiers", "clash", "not_listed_note", "waiting_note"})
+                        "time_zone_note", "when_notes", "hl", "highlight", "skill_aliases", "pick_tiers", "clash", "not_listed_note", "waiting_note",
+                        # save_candidate's and update_candidate's own warnings, which name the tool that fixes it
+                        # ("fix it with update_candidate"): the app's words, so they never start the hold
+                        "email_warning", "linkedin_note"})
 _NAME_KEYS = ("name", "candidate_name", "title", "job_title", "client", "company")
 
 

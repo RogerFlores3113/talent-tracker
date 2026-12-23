@@ -22,6 +22,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from . import limits
 from .searchquery import parse_query
 from .store import HL_END, HL_START, SearchHit, SearchResult, Store
 
@@ -234,6 +235,16 @@ class SearchService:
         return "typesense" if self.index is not None and time.monotonic() >= self._down_until else "built-in"
 
     def search(self, query: str = "", **kw: Any) -> SearchResult:
+        query, cut = limits.cap_query(query)  # the same cut as the built-in search, before anything reads it
+        for key in ("offset", "limit"):
+            if isinstance(kw.get(key), int) and not isinstance(kw[key], bool):
+                kw[key] = limits.bounded_int(kw[key], 0, 0, limits.MAX_OFFSET)
+        res = self._search(query, **kw)
+        if cut and limits.CUT_NOTE not in res.notes:
+            res.notes = [limits.CUT_NOTE, *res.notes]
+        return res
+
+    def _search(self, query: str = "", **kw: Any) -> SearchResult:
         # These filters live in SQLite, and so does the query language (quotes, OR, minus or NOT, title: and the
         # other prefixes): Typesense is not asked for any of them, the built-in search answers.
         if (any(kw.get(k) for k in ("tag", "source", "job_id", "client", "stage", "pipe", "color", "company", "skills",

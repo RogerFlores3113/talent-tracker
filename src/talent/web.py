@@ -36,7 +36,7 @@ from . import injection, outreach
 from .sample_data import load_sample_data, remove_sample_data, sample_ids
 from . import decide, interviews, loops, offers, plan
 from . import bulkmove, chase, compare, desk, duplicates, opsreview, tour, updates
-from . import picks, private_tags, searchquery, suggest, xlsx, xlsx_export
+from . import limits, picks, private_tags, searchquery, suggest, xlsx, xlsx_export
 from .paths import backups_dir, data_dir, db_path, imports_dir, resource_dir
 from .store import (CANDIDATE_FIELDS, CHANGE_KIND, CHANGE_SOURCES, DEFAULT_SETTINGS, FIELD_LABELS, DuplicateValue,
                     INTERVIEW_FORM_CHOICES, INTERVIEW_OUTCOME_LABELS, INTERVIEW_RESULT_CHOICES,
@@ -566,9 +566,14 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                  "overdue": bool(s.get("due_on") and s["due_on"] < today)} for s in store.open_suggestions(job_id)]
 
     # ------------------------------------------------------------ overview
-    def how_read_line(q: str, result: Any = None) -> str:
+    def how_read_line(q: str, result: Any = None, cut: bool = False) -> str:
         """'How we read your search', for the Today and Candidates pages alike: the search in plain words, then what
-        needed saying (a mistyped prefix, a repeated prefix, a form filter typed twice). Empty for plain words."""
+        needed saying (a mistyped prefix, a repeated prefix, a form filter typed twice). Empty for plain words.
+        cut: the search was too long and was cut (limits.py), which the line then says first."""
+        line = _how_read(q, result)
+        return " ".join(x for x in (limits.CUT_NOTE if cut else "", line) if x)
+
+    def _how_read(q: str, result: Any = None) -> str:
         if not (q or "").strip() or store.lookup_exact(q)[0]:
             return ""
         pq = searchquery.parse_query(q)
@@ -582,10 +587,11 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
 
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request, q: str = "", location: str = "", title: str = "", tag: str = ""):
+        q, cut = limits.cap_query(q)
         searching = bool(q or location or title or tag)
         result = search.search(q, location=location or None, title=title or None, tag=tag or None, limit=50)
         ctx = dict(result=result, q=q, location=location, title=title, tag=tag, total_all=store.count_candidates(),
-                   searching=searching, how_read=how_read_line(q, result))
+                   searching=searching, how_read=how_read_line(q, result, cut))
         if is_htmx(request) and request.headers.get("HX-Target") == "results":
             if not searching:
                 return page(request, "_overview.html", **ctx, **overview_ctx())
@@ -619,12 +625,13 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
     def search_page(request: Request, q: str = "", location: str = "", title: str = "", tag: str = "",
                     offset: int = 0):
         """Advanced search: the page, its results alone for a live update, or the next cards for "Show more"."""
-        offset = max(0, offset)
+        offset = limits.bounded_int(offset)  # a hand-edited address can say anything: never past MAX_OFFSET
+        q, cut = limits.cap_query(q)
         searching = bool(q or location or title or tag)
         result = search.search(q, location=location or None, title=title or None, tag=tag or None, limit=50,
                                offset=offset) if searching or offset else None
         ctx = dict(result=result, q=q, location=location, title=title, tag=tag, offset=offset,
-                   total_all=store.count_candidates(), searching=searching, how_read=how_read_line(q, result),
+                   total_all=store.count_candidates(), searching=searching, how_read=how_read_line(q, result, cut),
                    results_base="/search")
         if offset:
             return page(request, "_result_cards.html", **ctx)
@@ -635,7 +642,9 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
     @app.get("/search/suggest", response_class=HTMLResponse)
     def search_suggest(request: Request, q: str = ""):
         """The header search's dropdown: matching people, companies and skills, then always the advanced search."""
-        return page(request, "_suggest.html", items=suggest.suggestions(store, q), advanced=suggest.advanced_href(q))
+        q, cut = limits.cap_query(q)
+        return page(request, "_suggest.html", items=suggest.suggestions(store, q), advanced=suggest.advanced_href(q),
+                    cut=cut)
 
     # ------------------------------------------------------------ table
     def color_counts_here(q: str, tag: str, location: str, source: str, member: dict[str, Any], total: int,
@@ -870,6 +879,8 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
               added_days: str = "", has_email: str = "", has_linkedin: str = "", new_after: str = "",
               ids: str = "", qsort: str = "", qdir: str = "", hl: str = "", size: str = "", per: int = 100,
               rows_only: bool = False):
+        q, cut = limits.cap_query(q)
+        page_no = limits.bounded_int(page_no, 1, 1, limits.MAX_PAGE)
         size = size.strip().lower()
         size = size if size in PAGE_SIZES else ""
         if size and not rows_only:  # "Show 100 / 250 / All": the page size is kept in the address
@@ -878,8 +889,8 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         hl_map = dict(hl_pairs_of(hl))  # pick -> color, in click order (sorts and colors, never filters); a pick is a skill or title:...
         hl_list = list(hl_map)
         # /candidates?ids=1,2,3 (from the in-chat table): exactly these people, ticked.
-        id_list = list(dict.fromkeys(int(x) for x in ids.replace(" ", "").split(",") if x.isdigit()))[:BULK_MAX]
-        new_after_id = int(new_after) if new_after.strip().isdigit() else None  # people above this id are new
+        id_list = list(dict.fromkeys(i for i in map(limits.id_param, ids.replace(" ", "").split(",")) if i is not None))[:BULK_MAX]
+        new_after_id = limits.id_param(new_after)  # people above this id are new
         # The chips above the table are submit buttons: pressing the colour already chosen clears it.
         color = (color_pick if color_pick != color else "") if color_pick else color
         color = color.strip().lower()
@@ -887,9 +898,9 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         if sort not in TABLE_SORTS:
             sort = "color"
         dir = dir if dir in ("asc", "desc") else ("asc" if sort == "color" else "desc")
-        job_id = int(job) if job.strip().isdigit() else None
+        job_id = limits.id_param(job)
         pipe = pipe if pipe in opsreview.PIPES else ""
-        day_n = int(days) if days.strip().isdigit() else None
+        day_n = limits.bounded_int(days, None, 0, 100_000) if days.strip().isdigit() else None
         # The "More filters" (searchquery.py): cleaned once, used for the search and kept in every link.
         more_params = searchquery.clean_params(dict(
             title=title, company=company, skills=skills, skill_mode=skill_mode, remote=remote, exp_min=exp_min,
@@ -897,7 +908,6 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             has_email=has_email, has_linkedin=has_linkedin))
         member = dict(job_id=job_id, client=client or None, stage=stage or None, pipe=pipe or None, days=day_n,
                       **searchquery.search_kwargs(more_params))
-        page_no = max(1, page_no)
         sql_sort = TABLE_SORTS[sort]
         direction = "ASC" if dir == "asc" else "DESC"
         suggestion = None
@@ -963,7 +973,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                 hl_counts = pick_counts(hl_map, count_where[0], count_where[1], None)
             else:
                 hl_counts = pick_counts(hl_map, "", (), [h.candidate for h in count_hits] if count_hits is not None else rows)
-        how_read = how_read_line(q, result if q.strip() else None)  # "How we read your search", built from the parser
+        how_read = how_read_line(q, result if q.strip() else None, cut)  # "How we read your search", built from the parser
         range_note = ""
         if "exp_min" in more_params and "exp_max" in more_params and int(more_params["exp_min"]) > int(more_params["exp_max"]):
             range_note = (f"Years of experience at least {more_params['exp_min']} and at most {more_params['exp_max']} "
@@ -1292,7 +1302,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         return rows
 
     def parse_ids(raw: str) -> list[int]:
-        return list(dict.fromkeys(int(x) for x in (raw or "").replace(" ", "").split(",") if x.isdigit()))[:BULK_MAX]
+        return list(dict.fromkeys(i for i in map(limits.id_param, (raw or "").replace(" ", "").split(",")) if i is not None))[:BULK_MAX]
 
     FILTER_WORDS = (("q", "Search"), ("tag", "Skill"), ("location", "Location"), ("source", "Source"),
                     ("client", "Client"), ("stage", "Stage"), ("color", "Label color"), ("title", "Title"),
@@ -1373,7 +1383,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         if leave_rej is None:  # first visit: people rejected in a job are left out unless the recruiter unticks them
             leave_rej = set(rej_in)
         hl_pairs = hl_pairs_of(hl)
-        job_id = int(job) if str(job).isdigit() else None
+        job_id = limits.id_param(job)
         try:
             preview = xlsx_export.share_preview(store, [r["id"] for r in rows], hl=hl_pairs)
         except Exception:  # the preview is a nicety: the form still works without it
@@ -1473,7 +1483,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         hl_colors = dict(hl_pairs)
         no_about = hm and about == "0"
         hide_about_ids = {int(x) for v in noabout for x in v.split(",") if x.strip().isdigit()} if hm else set()
-        job_id = int(job) if job.strip().isdigit() and int(job) > 0 else None
+        job_id = limits.id_param(job) or None
         asked = compare.parse_ids(ids)
         try:
             d = compare.build(store, asked)
@@ -1481,7 +1491,8 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             return page(request, "compare.html", d=None, message=str(exc), hl=hl_list, hl_colors=hl_colors,
                         back_href="/candidates", hm=False, hide_chrome=False)
         people = d["people"]
-        total = int(of) if of.isdigit() and int(of) > len(people) else d["asked"]
+        total = limits.bounded_int(of, 0, 0, limits.MAX_ID) if of.isdigit() else 0
+        total = total if total > len(people) else d["asked"]
         ids_now = [p["id"] for p in people]
         if job_id is None:
             job_id = compare.shared_job(people)  # the one job everyone here is in, if there is one
@@ -2825,7 +2836,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                    omit_default=not actions.has_saved_omit(store, job_id) and not request.query_params.getlist("omit"),
                    close=actions.close_out_plan(store, job_id),
                    shown_active=actions.job_numbers(store, job_id, actions._omitted(store, job_id, omit))["active"],
-                   ask=actions.exit_interviews(store, int(ask_cancel), job_id) if ask_cancel.isdigit() else None)
+                   ask=actions.exit_interviews(store, limits.id_param(ask_cancel), job_id) if limits.id_param(ask_cancel) is not None else None)
         if is_htmx(request) and request.headers.get("HX-Target") == "add-results":
             return page(request, "_add_results.html", **ctx)
         return page(request, "job.html", **ctx)
@@ -3149,7 +3160,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                     first_stage=(store.job_stages(job_id) or [{"name": "the first stage"}])[0]["name"],
                     keep_stages=shortlist.keep_stages(store, job_id),
                     prompt=recipes.source_for_job(job, guard=site_guard.enabled(store)),
-                    choose=int(choose) if choose.isdigit() else None)
+                    choose=limits.id_param(choose))
 
     @app.post("/jobs/{job_id}/shortlist/keep-all")
     async def shortlist_keep_all(request: Request, job_id: int):
@@ -3690,7 +3701,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
 
     # ------------------------------------------------- deciding and interviews
     def _ids(raw: str) -> list[int]:
-        return [int(x) for x in re.split(r"[,\s]+", raw or "") if x.isdigit()][:6]
+        return [i for i in map(limits.id_param, re.split(r"[,\s]+", raw or "")) if i is not None][:6]
 
     def _decide_back(job_id: int, error: str) -> RedirectResponse:
         """Always back to a fresh Decide form (never the page the stale form was sent from)."""
@@ -3763,7 +3774,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                 error = str(exc)
         return page(request, "loop.html", job=job, tpl=tpl, tpl_text=loops.template_text(tpl["sessions"]) if tpl else "",
                     hours=f"{tpl['hours'][0]}-{tpl['hours'][1]}" if tpl else "9-17", people=people,
-                    cand_id=int(candidate) if candidate.isdigit() else None, start=start, start_time=start_time, out=out,
+                    cand_id=limits.id_param(candidate), start=start, start_time=start_time, out=out,
                     plan=plan, plan_error=error, cz=cz or (plan or {}).get("candidate_tz") or "")
 
     @app.get("/jobs/{job_id}/loop", response_class=HTMLResponse)
@@ -4588,7 +4599,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         pg = q.get("private_page", "1")
         return page(request, "settings_tags.html", skill_rows=store.skill_lookalike_groups(30),
                     skill_groups=store.skill_alias_groups(), skill_hidden=store.hidden_skill_pairs(),
-                    private=private_tags.settings_view(store, q.get("private_q", ""), int(pg) if pg.isdigit() else 1))
+                    private=private_tags.settings_view(store, q.get("private_q", ""), limits.bounded_int(pg, 1, 1, limits.MAX_PAGE) if pg.isdigit() else 1))
 
     def render_settings(request: Request, saved: bool = False, s: dict[str, str] | None = None,
                         errors: dict[str, str] | None = None, status_code: int = 200) -> HTMLResponse:
@@ -4940,6 +4951,16 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         detail = getattr(exc, "detail", None)
         return page(request, "message.html", status_code=404, title="Not found",
                     message=detail if detail and detail != "Not Found" else "That page doesn't exist.")
+
+    @app.exception_handler(OverflowError)
+    async def number_too_big(request: Request, exc: OverflowError):
+        """A number in the address too big for SQLite (an id or a count typed by hand): a plain 400, never a 500.
+        The search routes clamp theirs first (limits.py); this catches any other."""
+        log.info("A number too big to use on %s: %s", request.url.path, exc)
+        if request.url.path.startswith("/api/"):
+            return JSONResponse({"detail": "A number in the request is too big."}, status_code=400)
+        return page(request, "message.html", status_code=400, title="That link isn't right",
+                    message="A number in that address is too big. Go back and try again.")
 
     @app.exception_handler(RequestValidationError)
     async def bad_request(request: Request, exc: RequestValidationError):

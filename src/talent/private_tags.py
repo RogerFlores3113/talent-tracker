@@ -87,14 +87,52 @@ def redact_filter(store: Store, label: str, value: str) -> str:
     return "".join(out)
 
 
+_SEP = re.compile(r"[\s_-]+")
+
+
+def _name_pattern(name: str) -> str:
+    """A private tag name as a pattern that also finds it spelled with other separators: the search's own reading
+    of "sourced-nov" is "sourced nov", and "Hot Lead" may come back as "hot-lead" or "hot_lead"."""
+    parts = [re.escape(p) for p in _SEP.split(name.strip()) if p]
+    return r"(?<![\w-])" + r"[\s_-]+".join(parts) + r"(?![\w-])" if parts else ""
+
+
 def redact_text(store: Store, text: str, names: set[str] | None = None, words: str = PRIVATE_WORDS) -> str:
-    """Free text (a typed query, a sentence) with every private tag name in it, as a whole word in any case,
-    replaced by "a private tag" (or `words`)."""
+    """Free text (a typed query, a sentence, a saved search's name) with every private tag name in it, as a whole
+    word in any case and with any of space, - or _ between its words, replaced by "a private tag"."""
     names = private_names(store) if names is None else names
     out = str(text or "")
     for n in sorted(names, key=len, reverse=True):  # the longest first, so "sourced-nov-2" is not half replaced
-        out = re.sub(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])", lambda _m: words, out, flags=re.I)
+        pat = _name_pattern(n)
+        if pat:
+            out = re.sub(pat, lambda _m: words, out, flags=re.I)
     return out
+
+
+def for_ai(store: Store, params: dict[str, Any], names: set[str] | None = None) -> tuple[dict[str, Any], bool]:
+    """A saved search's params as the AI app may run them: a private tag is never used as a filter there, so the
+    Skill filter (tag) and any piece of the Skills filter that is a private tag are dropped. (Typed words are never
+    matched against private tags, in the app window or here, so they stay as typed.) Returns (params, whether a
+    filter was dropped). The app window and the Today page keep running the saved search with every filter."""
+    names = private_names(store) if names is None else names
+    p = dict(params or {})
+    dropped = False
+    if not names:
+        return p, False
+    if p.get("tag") and is_private(store, str(p["tag"]), names):
+        p.pop("tag")
+        dropped = True
+    if p.get("skills"):
+        keep = [x.strip() for x in str(p["skills"]).split(",") if x.strip()]
+        left = [x for x in keep if not is_private(store, x, names)]
+        if len(left) != len(keep):
+            dropped = True
+            if left:
+                p["skills"] = ", ".join(left)
+            else:
+                p.pop("skills")
+                p.pop("skill_mode", None)
+    return p, dropped
 
 
 NOTE_WORDS = "(private tag removed)"
