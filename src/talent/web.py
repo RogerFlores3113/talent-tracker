@@ -600,7 +600,11 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                 claude_ok = integrations.claude_connected()
             except Exception:
                 claude_ok = True  # can't tell: don't nag
-            next_steps = {"dups": dups, "claude": not claude_ok}
+            try:  # nothing connects on its own: the first-run screen says so and points at the Connect button
+                any_ok = claude_ok or integrations.codex_connected() or integrations.lmstudio_connected()
+            except Exception:
+                any_ok = True
+            next_steps = {"dups": dups, "claude": not claude_ok, "none_connected": not any_ok}
         return {"saved_searches": store.list_saved_searches(counts=True), "next_steps": next_steps,
                 "today": today, "jobs": store.list_jobs("open"),
                 "recent": store.recent_candidates(6), "recipes_plan": recipes.plan_my_day(),
@@ -2548,8 +2552,8 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             return back(request, error="This copy can't update itself. Download the new version from the release "
                                        "page, or run the install command again.")
         try:
-            updates.start_update(log_path=data_dir() / "update.log")
-        except OSError as exc:
+            updates.start_update(log_path=data_dir() / "update.log", tag=b["tag"])
+        except (OSError, ValueError) as exc:
             return back(request, error=f"The update could not start: {exc}")
         return back(request, notice=f"Updating to {b['version']}. Talent Search closes and opens again in about a "
                                     "minute, in a new browser tab. Your data is kept.")

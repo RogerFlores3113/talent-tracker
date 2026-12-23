@@ -114,6 +114,14 @@ for malware" window that the manual download below shows. Add `--no-open` (`-NoO
 Windows) to install without opening it. You can read the scripts first:
 [install.sh](install.sh) and [install.ps1](install.ps1).
 
+The script also connects Claude Desktop and Codex if they are installed and don't have
+Talent Search yet, and prints which apps it connected (quit and reopen those apps so they
+load it). To skip that, add `--no-connect`: `curl -fsSL ... | sh -s -- --no-connect`
+on Mac or Linux, or run `$env:TALENT_NO_CONNECT = '1'` before the one-liner on Windows
+(`-NoConnect` when you run `install.ps1` yourself). Talent Search itself never connects
+an AI app on its own: without the script, nothing is connected until you press
+**Connect** in the app.
+
 ### 3. Download it yourself
 
 Get the file for your computer from the
@@ -147,9 +155,10 @@ cd "Talent Search"
 
 ## Connect Claude
 
-Talent Search opens in your web browser. One button there finishes the setup: press
+Talent Search opens in your web browser. Unless the install script already connected
+Claude Desktop (it says so when it does), one button there finishes the setup: press
 **Connect Claude** (Codex, LM Studio and other apps have their own button on the same
-page). On Mac and Windows it quits and reopens Claude Desktop for you so the link takes
+page). The app connects nothing until you press it. On Mac and Windows it quits and reopens Claude Desktop for you so the link takes
 effect (save your work there first). Linux has no restart: reopen
 Claude Desktop yourself. The skills come with the connection, so there is nothing else
 to add.

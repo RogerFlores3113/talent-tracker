@@ -104,21 +104,22 @@ def test_only_the_installed_app_in_its_usual_place_updates_itself(tmp_path, monk
     assert updates.can_update_here(str(home / "talent-search"), frozen=True, platform="linux")
 
 
-def test_update_runs_the_readme_installer_in_its_own_process(tmp_path):
+def test_update_runs_the_release_installer_in_its_own_process(tmp_path):
     calls = []
-    updates.start_update("win32", popen=lambda cmd, **kw: calls.append((cmd, kw)), log_path=tmp_path / "u.log")
+    updates.start_update("win32", popen=lambda cmd, **kw: calls.append((cmd, kw)), log_path=tmp_path / "u.log",
+                         tag="v9.9.9")
     cmd, kw = calls[-1]
-    assert cmd[:2] == ["powershell", "-NoProfile"] and cmd[-1].startswith("irm https://raw.githubusercontent.com/")
-    assert cmd[-1].endswith("/install.ps1 | iex") and kw["stdin"] == subprocess.DEVNULL
+    assert cmd[:2] == ["powershell", "-NoProfile"] and "irm https://raw.githubusercontent.com/" in cmd[-1]
+    assert cmd[-1].endswith("/v9.9.9/install.ps1 | iex") and kw["stdin"] == subprocess.DEVNULL
     assert kw["cwd"] == tempfile.gettempdir()  # not the app's folder, which the installer replaces
-    updates.start_update("darwin", popen=lambda cmd, **kw: calls.append((cmd, kw)))
+    updates.start_update("darwin", popen=lambda cmd, **kw: calls.append((cmd, kw)), tag="v9.9.9")
     cmd, kw = calls[-1]
     assert cmd[:2] == ["/bin/sh", "-c"] and "install.sh" in cmd[2] and kw["start_new_session"]
 
 
 def test_update_now_starts_it_only_where_it_can(store, monkeypatch):
     c = local_client(store)
-    store.set_settings(update_latest=_newer())
+    store.set_settings(update_latest=_newer(), update_latest_tag=f"v{_newer()}")
     started = []
     monkeypatch.setattr(updates, "start_update", lambda **kw: started.append(kw))
     monkeypatch.setattr(updates, "can_update_here", lambda *a, **k: False)
@@ -129,7 +130,7 @@ def test_update_now_starts_it_only_where_it_can(store, monkeypatch):
     monkeypatch.setattr(updates, "can_update_here", lambda *a, **k: True)
     assert 'action="/update/now"' in c.get("/").text
     assert f"Updating to {_newer()}" in flash_of(c.post("/update/now", follow_redirects=False))
-    assert len(started) == 1 and started[0]["log_path"].name == "update.log"
+    assert len(started) == 1 and started[0]["log_path"].name == "update.log" and started[0]["tag"] == f"v{_newer()}"
 
 
 def test_privacy_page_names_the_update_check(store):

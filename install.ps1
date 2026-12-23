@@ -2,16 +2,25 @@
 #
 #   irm https://raw.githubusercontent.com/RogerFlores3113/talent-tracker/main/install.ps1 | iex
 #
-# Options:  -NoOpen   install but do not open the app
+# It installs the app, then connects Claude Desktop and Codex where they are installed and don't have Talent
+# Search yet (it says which), unless -NoConnect. The app itself never connects anything on its own.
+#
+# Options:  -NoOpen         install but do not open the app
+#           -NoConnect      do not connect Claude Desktop or Codex (connect later with the app's Connect button)
+#           -Version TAG    install this release (like v0.2.1) instead of the latest one
+# With the one-liner, set them first:  $env:TALENT_NO_CONNECT = '1'; $env:TALENT_VERSION = 'v0.2.1'
 # Testing:  $env:TALENT_INSTALL_FROM = folder or base URL holding the release files
 #           $env:TALENT_INSTALL_DIR  = folder to install into
-param([switch]$NoOpen)
+param([switch]$NoOpen, [switch]$NoConnect, [string]$Version)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
 
-$BaseUrl = 'https://github.com/RogerFlores3113/talent-tracker/releases/latest/download'
+$RepoUrl = 'https://github.com/RogerFlores3113/talent-tracker'
+if (-not $Version) { $Version = $env:TALENT_VERSION }
+if ($env:TALENT_NO_CONNECT -in @('1', 'yes', 'true')) { $NoConnect = [switch]$true }
+$BaseUrl = "$RepoUrl/releases/latest/download"
 $Asset = 'TalentSearch-windows.zip'
 
 function Stop-Install([string]$Message) {
@@ -21,7 +30,38 @@ function Stop-Install([string]$Message) {
     throw 'TALENT_INSTALL_STOPPED'
 }
 
+function Connect-AiApps([string]$Folder) {
+    # Connect Claude Desktop and Codex where they are installed and lack Talent Search, and say which.
+    if ($NoConnect) {
+        Write-Host 'Did not connect any AI app (-NoConnect). Press Connect in Talent Search when you want to.'
+        return $false
+    }
+    Write-Host 'Connecting the AI apps found on this computer (Claude Desktop, Codex). Use -NoConnect to skip this.'
+    $console = Join-Path $Folder 'talent-search-mcp.exe'
+    $lines = @()
+    if (Test-Path -LiteralPath $console) {
+        $was = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try { $lines = @(& $console connect-found 2>$null) } catch { $lines = @() }
+        finally { $ErrorActionPreference = $was; $global:LASTEXITCODE = 0 }
+    }
+    if ($lines.Count -eq 0) {
+        Write-Host 'Could not connect any AI app from here. Press Connect in Talent Search instead.'
+        return $false
+    }
+    $lines | ForEach-Object { Write-Host $_ }
+    return [bool]($lines | Where-Object { $_ -like 'Connected: *' })
+}
+
 function Install-TalentSearch {
+    if ($Version -and $Version -notmatch '^v?\d+(\.\d+)*\z') {
+        Write-Host ''
+        Write-Host 'Talent Search was not installed.' -ForegroundColor Red
+        Write-Host "Not a release tag: $Version (expected something like v0.2.1)"
+        $global:LASTEXITCODE = 2
+        return
+    }
+    if ($Version) { $BaseUrl = "$RepoUrl/releases/download/$Version" }
     $Source = $env:TALENT_INSTALL_FROM
     if (-not $Source) { $Source = $BaseUrl }
     $Override = $env:TALENT_INSTALL_DIR
@@ -50,7 +90,7 @@ function Install-TalentSearch {
             }
         }
 
-        Write-Host 'Installing Talent Search...'
+        if ($Version) { Write-Host "Installing Talent Search $Version..." } else { Write-Host 'Installing Talent Search...' }
         Write-Host "Downloading $Asset"
         $zip = Join-Path $Work $Asset
         $sums = Join-Path $Work 'SHA256SUMS.txt'
@@ -127,6 +167,8 @@ function Install-TalentSearch {
             }
         }
 
+        $justConnected = Connect-AiApps $Target
+
         Write-Host ''
         Write-Host 'Done. Your candidates and settings live in their own folder and are never touched by installs or updates.'
         Write-Host 'Talent Search is in your Start menu.'
@@ -137,14 +179,18 @@ function Install-TalentSearch {
             Start-Process -FilePath $exe -WorkingDirectory $Target
             Write-Host 'Talent Search should now be open in your web browser.'
         }
-        if ($connected) {
+        if ($justConnected) {
+            Write-Host "Its skills come with the connection. To check it, press Test connection on Talent Search's Connect page."
+        } elseif ($connected) {
             Write-Host 'Already connected. Restart Claude Desktop to use the new version.'
         } elseif (-not $NoOpen) {
             Write-Host 'Next: press "Connect Claude". Its skills come with the connection.'
         } else {
             Write-Host 'Next: open Talent Search, then press "Connect Claude". Its skills come with the connection.'
         }
-        Write-Host 'Connect Claude quits and reopens Claude Desktop, so save anything you are typing there first.'
+        if (-not $justConnected) {
+            Write-Host 'Connect Claude quits and reopens Claude Desktop, so save anything you are typing there first.'
+        }
     }
     catch {
         if ($_.Exception.Message -ne 'TALENT_INSTALL_STOPPED') {

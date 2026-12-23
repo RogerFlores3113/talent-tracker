@@ -43,7 +43,8 @@ def private_dir(path: Path, tighten: bool = True) -> Path:
 
 # What the app itself keeps in its data folder.
 OUR_FILES = ("talent.db", "backups", "imports", "app.key", "app.port", "app.log", "launch.code", ".DS_Store",
-             "talent.db-wal", "talent.db-shm", "talent.db-journal")
+             "talent.db-wal", "talent.db-shm", "talent.db-journal",
+             "app.log.1", "app.log.2", "app.log.3")  # app.log's rolled-over copies (cli.LOG_BACKUPS)
 
 
 def _only_ours(path: Path) -> bool:

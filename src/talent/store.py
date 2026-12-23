@@ -2040,6 +2040,7 @@ DEFAULT_SETTINGS: dict[str, str] = {
     # Update check (updates.py): "0" turns it off. The newest version GitHub named, when, and the one Not now hid.
     "update_check": "1",
     "update_latest": "",
+    "update_latest_tag": "",  # that release's tag name as GitHub gave it: Update now installs from it
     "update_checked_at": "",
     "update_dismissed": "",
 }

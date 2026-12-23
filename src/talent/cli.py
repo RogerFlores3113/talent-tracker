@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import hmac
 import logging
+import logging.handlers
 import os
 import secrets
 import socket
@@ -40,8 +41,47 @@ def _write_port_file(port: int) -> None:
         pass
 
 
+def _tighten(path: Path) -> None:
+    """Make an existing file readable by this user only (0600). Creates nothing. Not on Windows."""
+    if os.name != "nt":
+        try:
+            if path.exists():
+                os.chmod(path, 0o600)
+        except OSError:
+            pass
+
+
+LOG_MAX_BYTES = 1_000_000  # app.log rolls over at about 1 MB
+LOG_BACKUPS = 3  # app.log.1 to app.log.3 are kept, the oldest dropped
+
+
+class _PrivateRotatingHandler(logging.handlers.RotatingFileHandler):
+    """app.log with a size limit. Every file it writes, the rolled-over copies too, is owner-only on Mac and
+    Linux. When another Talent Search process holds the log open (Windows can't rename it then), it keeps
+    writing to the same file and tries again at the next line, instead of losing lines."""
+
+    def _open(self):
+        _private(Path(self.baseFilename))
+        return super()._open()
+
+    def doRollover(self) -> None:
+        try:
+            super().doRollover()
+        except OSError:
+            if self.stream is None:
+                self.stream = self._open()
+        for i in range(1, self.backupCount + 1):
+            _tighten(Path(f"{self.baseFilename}.{i}"))
+
+
+def _log_handler(path: Path) -> logging.Handler:
+    for i in range(1, LOG_BACKUPS + 1):  # copies rolled over by an earlier run
+        _tighten(Path(f"{path}.{i}"))
+    return _PrivateRotatingHandler(path, maxBytes=LOG_MAX_BYTES, backupCount=LOG_BACKUPS, encoding="utf-8")
+
+
 def _setup_logging(to_stderr: bool) -> None:
-    handlers: list[logging.Handler] = [logging.FileHandler(_private(data_dir() / "app.log"), encoding="utf-8")]
+    handlers: list[logging.Handler] = [_log_handler(data_dir() / "app.log")]
     if to_stderr and sys.stderr is not None:
         handlers.append(logging.StreamHandler(sys.stderr))
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -157,13 +197,7 @@ def run_app(port: int = DEFAULT_PORT, open_browser: bool = True) -> None:
             say.info("Pointed %s's Talent Search entry at this copy of the app, because the old path was gone.", target)
     except Exception:
         pass
-    try:  # first run: an installed Claude Desktop or Codex gets our entry without a click; never stop the app starting
-        from . import integrations
-
-        for label in integrations.connect_if_missing():
-            say.info("Connected %s to Talent Search, because it had no entry yet.", label)
-    except Exception:
-        pass
+    # No AI app is connected here: that waits for Connect on the Connect page, talent connect-found or the installer.
     try:  # skills this app installed before follow it to the new version; never stop the app starting
         from . import skills
 
@@ -379,6 +413,8 @@ def main(argv: list[str] | None = None) -> None:
                     help="then quit Claude Desktop (if open) and open it again so it loads Talent Search (Mac and Windows)")
     sub.add_parser("connect-codex", help="add Talent Search to Codex")
     sub.add_parser("connect-lmstudio", help="add Talent Search to LM Studio")
+    sub.add_parser("connect-found", help="add Talent Search to Claude Desktop and Codex where they are installed and "
+                                         "don't have it yet (the installer runs this unless told --no-connect)")
     sub.add_parser("check-claude", help="check that Claude Desktop can start Talent Search")
     sub.add_parser("check-codex", help="check that Codex can start Talent Search")
     sub.add_parser("check-lmstudio", help="check that LM Studio can start Talent Search")
@@ -528,6 +564,11 @@ def main(argv: list[str] | None = None) -> None:
                     print(f"Backup from before this import: {r['backup']}")
                 else:
                     print("Nothing changed, so no backup was needed.")
+    elif cmd == "connect-found":
+        from . import integrations
+
+        for line in integrations.found_lines(integrations.connect_found()):
+            print(line)
     elif cmd in ("connect-claude", "connect-codex", "connect-lmstudio"):
         from . import integrations
 

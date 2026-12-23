@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import io
+import logging
 import os
 import re
 import sqlite3
@@ -134,6 +135,15 @@ TARGET_GROUPS = (
     ("Work", ("current_title", "current_company", "about", "tags", "private_tags", "work_history")),
     ("Pipeline", ("job_title", "job_company", "stage", "stage_changed_at", "jobs", "stage_dates")),
 )
+
+
+log = logging.getLogger(__name__)
+
+
+def _log_row_error(row: Any, what: str, exc: BaseException) -> None:
+    """A row's failure in app.log: the row number and the error's type only. Never the error's own text, which can
+    hold the row's names, emails or cell values (those stay on screen, in the import's results)."""
+    log.warning("Import row %s: %s (%s)", row if str(row).isdigit() else "?", what, type(exc).__name__)
 
 
 def target_groups() -> list[tuple[str, list[str]]]:
@@ -1524,6 +1534,7 @@ def _import(store: Store, header: list[str], rows: list[list[str]], mapping: lis
                 res = store.upsert_candidate(by="import", other_emails=more, **_keep_saved_history(store, data))
                 cand, created = res[0], bool(res[1])
         except Exception as exc:  # one bad row must never stop the rest
+            _log_row_error(rec["rows"][0] if rec["rows"] else None, "skipped", exc)
             if change in email_changes:
                 email_changes.remove(change)
             skipped.append(f"{label}: {_row_error(exc)}")
@@ -1576,6 +1587,7 @@ def _import(store: Store, header: list[str], rows: list[list[str]], mapping: lis
                         have.add(note)
                         notes += 1
             except Exception as exc:
+                _log_row_error(rec["rows"][0] if rec["rows"] else None, "note not saved", exc)
                 warned.append(f"{label}: note not saved ({exc})")
         for title, company, stage, any_status, row in rec["jobs"]:
             jobs = jobs or _Jobs(store, profile.get("jobs"), reopen=reopen_jobs)
@@ -1589,6 +1601,7 @@ def _import(store: Store, header: list[str], rows: list[list[str]], mapping: lis
                 read["stage"] += 1 if _stage_day(rec, (title, company, stage, any_status, row)) else 0
                 read["placed"] += 1
             except Exception as exc:
+                _log_row_error(row, "not added to a job", exc)
                 warned.append(f"Row {row}: not added to {title} ({exc})")
     mapped_cols = {i for i, m in enumerate(mapping) if m}
     not_imported = [h for i, h in enumerate(header) if i not in mapped_cols and h.strip()]

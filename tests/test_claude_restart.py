@@ -131,33 +131,43 @@ def test_config_newer_than_the_server_log_needs_a_restart(tmp_path, monkeypatch)
     assert integrations.claude_needs_restart(cfg, logs) is True
 
 
-# ------------------------------------------------------------ connecting at startup
+# ------------------------------------------------------------ connect-found (installer / CLI, never at startup)
 def _json_app(tmp_path, monkeypatch):
     monkeypatch.setattr(integrations, "is_frozen", lambda: True)
     # where the app runs from is checked elsewhere; on Windows it wants talent-search-mcp.exe beside python.exe
     monkeypatch.setattr(integrations, "launch_problem", lambda *a, **k: None)
+    monkeypatch.setattr(integrations, "app_running", lambda *a, **k: False)
     claude, codex = tmp_path / "claude", tmp_path / "codex"
     monkeypatch.setattr(integrations, "claude_config_path", lambda *a, **k: claude / "claude_desktop_config.json")
     monkeypatch.setattr(integrations, "codex_config_path", lambda *a, **k: codex / "config.toml")
     return claude, codex
 
 
-def test_connect_if_missing_writes_entries_for_installed_apps(tmp_path, monkeypatch):
+def _apps_connected(results):
+    return [r["app"] for r in results if r["status"] == "connected"]
+
+
+def test_connect_found_writes_entries_for_installed_apps(tmp_path, monkeypatch):
     claude, codex = _json_app(tmp_path, monkeypatch)
     claude.mkdir()
     codex.mkdir()
-    assert integrations.connect_if_missing() == ["Claude Desktop", "Codex"]
+    results = integrations.connect_found()
+    assert _apps_connected(results) == ["Claude Desktop", "Codex"]
     assert integrations.entry_for("claude") is not None and integrations.entry_for("codex") is not None
+    lines = integrations.found_lines(results)
+    assert lines[-1].startswith("Connected: Claude Desktop and Codex.")
 
 
-def test_connect_if_missing_skips_an_app_that_is_not_installed(tmp_path, monkeypatch):
+def test_connect_found_skips_an_app_that_is_not_installed(tmp_path, monkeypatch):
     claude, codex = _json_app(tmp_path, monkeypatch)
     codex.mkdir()
-    assert integrations.connect_if_missing() == ["Codex"]
+    results = integrations.connect_found()
+    assert _apps_connected(results) == ["Codex"] and results[0]["status"] == "not_installed"
     assert not claude.exists()
+    assert "Claude Desktop is not installed here, so it was not connected." in integrations.found_lines(results)
 
 
-def test_connect_if_missing_leaves_an_existing_entry_alone(tmp_path, monkeypatch):
+def test_connect_found_leaves_an_existing_entry_alone(tmp_path, monkeypatch):
     claude, codex = _json_app(tmp_path, monkeypatch)
     claude.mkdir()
     codex.mkdir()
@@ -165,17 +175,11 @@ def test_connect_if_missing_leaves_an_existing_entry_alone(tmp_path, monkeypatch
     (claude / "claude_desktop_config.json").write_text(old)
     toml = '[mcp_servers.talent-search]\ncommand = "/gone/talent"\n'
     (codex / "config.toml").write_text(toml)
-    assert integrations.connect_if_missing() == []
+    results = integrations.connect_found()
+    assert _apps_connected(results) == [] and {r["status"] for r in results} == {"already"}
     assert (claude / "claude_desktop_config.json").read_text() == old
     assert (codex / "config.toml").read_text() == toml
-
-
-def test_connect_if_missing_does_nothing_in_a_developer_run(tmp_path, monkeypatch):
-    claude, _ = _json_app(tmp_path, monkeypatch)
-    monkeypatch.setattr(integrations, "is_frozen", lambda: False)
-    claude.mkdir()
-    assert integrations.connect_if_missing() == []
-    assert not (claude / "claude_desktop_config.json").exists()
+    assert integrations.found_lines(results)[-1].startswith("No AI app was connected.")
 
 
 # ------------------------------------------------------------ the restart toast and route
