@@ -157,7 +157,9 @@ def private_world(store):
     return pat, kara
 
 
-def test_saved_searches_never_name_a_private_tag_to_the_ai_and_still_find_the_people(store):
+def test_saved_searches_never_name_or_use_a_private_tag_for_the_ai(store):
+    # Cycle 21 decision: the AI app's run of a saved search never filters by a private tag (it is dropped, and the
+    # reply says a filter only works in the app window), so it can't learn who has the tag. Its counts match its run.
     pat, kara = private_world(store)
     s = build_server(store)
     listed = call(s, "list_saved_searches")
@@ -165,13 +167,17 @@ def test_saved_searches_never_name_a_private_tag_to_the_ai_and_still_find_the_pe
     for name in ("sourced-nov", "private-hold", "kara-only"):
         assert name not in out, name
     by = {i["name"]: i for i in data_of(listed)["saved_searches"]}
-    assert by["Nov batch"]["search"] == "skill a private tag" and by["Nov batch"]["matches"] == 1
-    assert by["Hold list"]["search"] == "python, skill a private tag" and by["Hold list"]["matches"] == 1
-    assert "a private tag" in by["Kara list"]["search"] and by["Kara list"]["matches"] == 1
-    for name, who in (("Nov batch", "Pat Hold"), ("Hold list", "Pat Hold"), ("Kara list", "Kara Lee")):
-        ran = dump(call(s, "run_saved_search", name_or_id=name))
+    assert by["Nov batch"]["search"] == "skill a private tag" and by["Nov batch"]["matches"] == 0
+    assert by["Hold list"]["search"] == "python, skill a private tag" and by["Hold list"]["matches"] == 3
+    assert "a private tag" in by["Kara list"]["search"] and by["Kara list"]["matches"] == 0
+    assert all(i["app_only_filter"] for i in by.values())
+    for name, people in (("Nov batch", set()), ("Hold list", {"Pat Hold", "Sam Plain", "Kara Lee"}),
+                         ("Kara list", set())):
+        res = call(s, "run_saved_search", name_or_id=name)
+        ran = dump(res)
         assert "sourced-nov" not in ran and "private-hold" not in ran and "kara-only" not in ran
-        assert "skill a private tag" in ran and who in ran and "Sam Plain" not in ran
+        assert "skill a private tag" in ran and "only be used in the app window" in ran
+        assert {r["name"] for r in data_of(res)["results"]} == people
 
 
 def test_saved_search_count_matches_opening_it_wherever_it_was_counted_first(store):

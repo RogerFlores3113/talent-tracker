@@ -29,6 +29,7 @@ from urllib.parse import unquote, urlsplit
 
 from . import picks as _picks
 from . import places
+from . import limits
 from .links import clean_links, link_key, merge_links, stored_links
 from .searchquery import fts_token, sym_text, tokens as _search_tokens, unsym_text
 
@@ -5200,11 +5201,15 @@ class Store:
         return row["params"].get("q", ""), search_kwargs(row["params"])
 
     @contextmanager
-    def saved_search_scope(self, row: dict[str, Any]):
+    def saved_search_scope(self, row: dict[str, Any], *, local: bool | None = None):
         """Run a saved search the recruiter made with the filters the app window uses (its tag filter also finds a
-        private tag), wherever it runs, so its count, the AI app's run of it and opening it in the app all find the
-        same people. One the AI app saved runs as the AI app's own searches do."""
-        token = LOCAL_VIEW.set(True) if row.get("created_by") != "ai" else None
+        private tag), so its count and opening it in the app find the same people. One the AI app saved runs as the
+        AI app's own searches do. local=False: the AI app's run (mcp_server run_saved_search), which never matches
+        a private tag whoever saved the search."""
+        if local is False:
+            token = LOCAL_VIEW.set(False)
+        else:
+            token = LOCAL_VIEW.set(True) if row.get("created_by") != "ai" else None
         try:
             yield
         finally:
@@ -5217,14 +5222,15 @@ class Store:
         with self.saved_search_scope(row):
             return row, self.search_candidates(q, limit=limit, offset=offset, **kw)
 
-    def saved_search_counts(self, row: dict[str, Any]) -> tuple[int, int]:
-        """(people who match now, how many of them were saved after the search was last opened)."""
+    def saved_search_counts(self, row: dict[str, Any], *, local: bool | None = None) -> tuple[int, int]:
+        """(people who match now, how many of them were saved after the search was last opened). local as for
+        saved_search_scope."""
         # Same answer until something is written (here or by the AI app's own connection): kept, so the pages that
         # show the chips on every click stay quick.
         stamp = (self._conn.total_changes, self._conn.execute("PRAGMA data_version").fetchone()[0])
         if stamp != self._saved_counts_stamp:
             self._saved_counts, self._saved_counts_stamp = {}, stamp
-        with self.saved_search_scope(row):  # the same filters as opening it
+        with self.saved_search_scope(row, local=local):  # the same filters as opening it
             key = (row["id"], json.dumps(row["params"], sort_keys=True), row.get("seen_max_id"),
                    row.get("last_viewed_at"), LOCAL_VIEW.get())
             if key not in self._saved_counts:
@@ -5308,7 +5314,23 @@ class Store:
                           " WHERE source IS NOT NULL AND trim(source) <> ''"
                           " GROUP BY lower(trim(source)) ORDER BY count DESC, source LIMIT 50")
 
-    def search_candidates(
+    def search_candidates(self, query: str = "", **kw: Any) -> SearchResult:
+        """Ranked search, best matches first (see _search_candidates). A very long search is cut first (limits.py:
+        at most 1,000 characters, 200 to a word, so SQLite never gets a pattern too big to read), and the result's
+        notes then say so."""
+        query, cut = limits.cap_query(query)
+        # numbers from an address or a tool call: never bigger than SQLite (or a date) can take
+        for key, hi in (("offset", limits.MAX_OFFSET), ("limit", limits.MAX_OFFSET), ("job_id", limits.MAX_ID),
+                        ("after_id", limits.MAX_ID), ("days", 100_000), ("contacted_days", 100_000),
+                        ("added_days", 100_000), ("exp_min", 1000), ("exp_max", 1000)):
+            if isinstance(kw.get(key), int) and not isinstance(kw[key], bool):
+                kw[key] = limits.bounded_int(kw[key], 0, 0, hi)
+        res = self._search_candidates(query, **kw)
+        if cut and limits.CUT_NOTE not in res.notes:
+            res.notes = [limits.CUT_NOTE, *res.notes]
+        return res
+
+    def _search_candidates(
         self,
         query: str = "",
         *,

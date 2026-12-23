@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from itertools import zip_longest
 from urllib.parse import quote, urlencode
 
+from . import limits
 from .store import Store
 
 LIMIT = 6
@@ -35,7 +36,7 @@ def _count(n: int) -> str:
 def suggestions(store: Store, q: str, limit: int = LIMIT) -> list[Suggestion]:
     """Up to `limit` matches, grouped people, companies, skills. The kinds take turns so one kind can't fill the
     list while another has a match."""
-    q = q.strip()
+    q = limits.cap_query(q)[0].strip()  # a pasted blob would make the LIKE pattern too big for SQLite
     if not q:
         return []
     inside, prefix = f"%{_escape(q)}%", f"{_escape(q)}%"
