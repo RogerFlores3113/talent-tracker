@@ -41,7 +41,7 @@ from .mcp_views import LEGACY_TEMPLATE, MIME, RESOURCE_META, legacy_name, tool_m
 from . import searchquery
 from . import picks as pickmod
 from .paths import app_url
-from .links import MAX_LINKS, clean_links, fold_link_args, link_label, split_links, stored_links, text_line
+from .links import MAX_LINKS, clean_links, fold_link_args, link_label, stored_links, text_line
 from .store import (clean_color, clean_duration, AI_CLEAR_CAP, AI_NOTE_CAP, AI_OVERWRITE_CAP, CHANGE_SOURCES, NOTE_LIMIT, INTERVIEW_OUTCOME_LABELS, JOB_STATUSES, MERGE_OVERWRITES,
                     TIMELINE_KINDS, FEEDBACK_LIMIT, _EMAIL_RE, KIND_ALIASES, IdentityConflict, NotFound, Store, _labels, linkedin_lead_tool,
                     looks_like_name, normalize_linkedin, now_iso, parse_when, quoted, same_person_name, snippet_text, split_tags,
@@ -305,6 +305,7 @@ PROSPECT_LINK_NAMES = ("website", "site", "url", "homepage", "personal_site", "b
 
 
 def _prospect_links(data: dict[str, Any]) -> dict[str, Any]:
+    from .links import split_links
     more = split_links([data[k] for k in PROSPECT_LINK_NAMES if data.get(k)])
     if not more:
         return data
