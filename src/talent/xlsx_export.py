@@ -66,10 +66,15 @@ def half_years(y: float | None) -> float | None:
 
 
 def public_picks(store: Store, hl: Iterable[tuple[str, str]]) -> list[tuple[str, str]]:
-    """Highlight picks for a file that may be sent on: a pick named like a private tag is dropped, since it can never
-    match a skill and its name must not be printed."""
-    names = {n.casefold() for n in store.private_tag_names()}
-    return [(n, c) for n, c in hl if n.casefold() not in names] if names else list(hl)
+    """Highlight picks for a file that may be sent on: a pick named like a private tag (on the remembered list, or
+    private on anyone) is dropped, since it can never match a skill and its name must not be printed anywhere in a
+    shared file. With nothing left, the file has no Highlighted picks line."""
+    from . import private_tags  # private_tags reads the store; kept lazy like the other late imports here
+
+    names = private_tags.private_names(store)
+    if not names:
+        return list(hl)
+    return [(n, c) for n, c in hl if picks.is_title(n) or not private_tags.is_private(store, n, names)]
 
 
 def hl_words(hl: Iterable[tuple[str, str]]) -> str:

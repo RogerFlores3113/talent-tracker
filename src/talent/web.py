@@ -1407,7 +1407,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             about_seen = {}
         return page(request, "share.html", people=rows, ids=",".join(str(r["id"]) for r in rows),
                     count=len(rows), jobs=store.membership_choices()["job_choices"], job=job, contact=contact,
-                    notes=notes, note=note, error=error, hl=searchquery.join_hl(hl_pairs), hl_words=xlsx_export.hl_words(hl_pairs),
+                    notes=notes, note=note, error=error, hl=searchquery.join_hl(hl_pairs), hl_words=xlsx_export.hl_words(xlsx_export.public_picks(store, hl_pairs)),
                     rejected=rejected, preview=preview, today=xlsx_export.stamp(),
                     file_name=xlsx_export.share_filename(chosen, None), job_title=(chosen or {}).get("title") or "",
                     pv=pv, notes_seen=notes_seen, no_match=no_match, about_seen=about_seen,
@@ -1468,16 +1468,21 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
 
     @app.get("/candidates/compare", response_class=HTMLResponse)
     def candidates_compare(request: Request, ids: str = "", hl: str = "", of: str = "", view: str = "",
-                           about: str = "", noabout: list[str] = Query(default=[])):
+                           about: str = "", job: str = "", noabout: list[str] = Query(default=[])):
         """Two to six people side by side, with what is the same and what is different. Read-only. view=hm is the
-        hiring manager view: nothing about the recruiter's own work, no app links, only stages still in play, ready
-        to print. about=0 leaves the About row out of it."""
+        hiring manager view: always about one job (job=N), only the people still in play in it, nothing about the
+        recruiter's own work, no other jobs or stages, no app links, ready to print. Without job=N it uses the one
+        job everyone shares, or asks which job and shows nobody until one is picked. about=0 leaves the About row
+        out of it."""
+        hm = view == "hm"
         hl_pairs = hl_pairs_of(hl)  # pick -> color in click order; a color stays with its pick (skill or title:...)
+        if hm:  # a page to send on never names a private tag, not even as a highlight
+            hl_pairs = xlsx_export.public_picks(store, hl_pairs)
         hl_list = [h for h, _ in hl_pairs]
         hl_colors = dict(hl_pairs)
-        hm = view == "hm"
         no_about = hm and about == "0"
         hide_about_ids = {int(x) for v in noabout for x in v.split(",") if x.strip().isdigit()} if hm else set()
+        job_id = int(job) if job.strip().isdigit() and int(job) > 0 else None
         asked = compare.parse_ids(ids)
         try:
             d = compare.build(store, asked)
@@ -1487,10 +1492,13 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         people = d["people"]
         total = int(of) if of.isdigit() and int(of) > len(people) else d["asked"]
         ids_now = [p["id"] for p in people]
+        if job_id is None:
+            job_id = compare.shared_job(people)  # the one job everyone here is in, if there is one
 
         def href(path: str, ids_: list[int], **extra: str) -> str:
             q = [("ids", ",".join(map(str, ids_)))] + ([("hl", searchquery.join_hl(hl_pairs))] if hl_pairs else [])
             return path + "?" + urlencode(q + list(extra.items()))
+        job_q = {"job": str(job_id)} if job_id else {}
         removes: dict[int, str] = {}
         if len(people) > compare.MIN_PEOPLE and not hm:
             for p in people:
@@ -1501,19 +1509,36 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                     frag = f"#rm-{near}"
                 else:
                     frag = "#compare-region"  # no Remove buttons left: focus the table
-                removes[p["id"]] = href("/candidates/compare", left) + frag
+                removes[p["id"]] = href("/candidates/compare", left, **({"job": job} if job.strip().isdigit() else {})) + frag
         hidden = set(d["empty"]) | (set(compare.HM_HIDDEN) if hm else set())
         if no_about:
             hidden.add("about")
+        hm_job_title = ""
         if hm:
-            every = [{**p, "links": compare.public_links(p["links"]),  # no email or phone in a page to forward
-                      "about": xlsx_export.strip_contact(p.get("about") or "")[0]} for p in compare.active_jobs(people)]
-            people = [p for p in every if not p["not_in_play"]]
-            hm_left_out = compare.left_out_note(every)
+            the_job = None
+            if job_id:
+                try:
+                    the_job = store.get_job(job_id)
+                except (KeyError, LookupError, ValueError):
+                    the_job = None
+            if the_job is None:  # no job picked (or not a saved one): ask which, and show nobody until then
+                choices, shared = compare.job_choices(people)
+                return page(request, "compare.html", d=None, hm=True, hide_chrome=True, hl=hl_list, hl_colors=hl_colors,
+                            back_href=href("/candidates", ids_now), message="",
+                            hm_choose=[{**j, "href": href("/candidates/compare", ids_now, view="hm", job=str(j["job_id"]))}
+                                       for j in choices],
+                            hm_choose_shared=shared, hm_job_missing=bool(job_id),
+                            full_href=href("/candidates/compare", ids_now))
+            hm_job_title = the_job.get("title") or "this job"
+            kept, not_in, out = compare.scope_to_job(people, job_id)
+            people = [{**p, "links": compare.public_links(p["links"]),  # no email or phone in a page to forward
+                       "about": xlsx_export.strip_contact(p.get("about") or "")[0]} for p in kept]
+            hm_left_out = compare.job_left_out_note(not_in, out)
             if len(people) < compare.MIN_PEOPLE:
                 return page(request, "compare.html", d=None, hm=True, hide_chrome=True, hl=hl_list, hl_colors=hl_colors,
-                            back_href=href("/candidates", ids_now),
-                            message=(hm_left_out + " " if hm_left_out else "") + "Fewer than two people are still in play, so there is nothing to compare.")
+                            back_href=href("/candidates", ids_now), hm_job_title=hm_job_title,
+                            message=(hm_left_out + " " if hm_left_out else "")
+                            + f"Fewer than two people are still in play in {hm_job_title}, so there is nothing to compare.")
             d = compare.rebuild_for(d, people)
             hidden = set(d["empty"]) | set(compare.HM_HIDDEN) | ({"about"} if no_about else set())
             hidden |= set(compare.empty_rows(people))
@@ -1527,10 +1552,11 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                     rows=rows, skill_groups=compare.skill_groups(d, hl_list), hm=hm, hide_chrome=hm,
                     no_about=no_about, hide_about_ids=hide_about_ids, hm_left_out=hm_left_out,
                     hm_form_ids=",".join(str(p["id"]) for p in people), hm_form_hl=searchquery.join_hl(hl_pairs),
+                    hm_form_job=str(job_id) if hm and job_id else "", hm_job_title=hm_job_title,
                     hm_head="Hiring manager comparison" if hm else "",
                     hl_have=compare.hl_counts(people, hl_list) if hl_list else {}, title_hit=compare.title_hits(people, hl_list) if hl_list else {},
-                    hm_href=href("/candidates/compare", ids_now, view="hm"),
-                    about_href=href("/candidates/compare", ids_now, view="hm", **({} if no_about else {"about": "0"})),
+                    hm_href=href("/candidates/compare", ids_now, view="hm", **job_q),
+                    about_href=href("/candidates/compare", ids_now, view="hm", **job_q, **({} if no_about else {"about": "0"})),
                     full_href=href("/candidates/compare", ids_now))
 
     @app.get("/candidates/duplicates", response_class=HTMLResponse)

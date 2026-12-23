@@ -51,19 +51,70 @@ def settings_view(store: Store, q: str = "", page: int = 1) -> dict[str, Any]:
 PRIVATE_WORDS = "a private tag"
 
 
+def private_names(store: Store) -> set[str]:
+    """Every private tag name (case folded) that must never be printed where it may leave this computer: the
+    remembered list, plus the private tags in use on anyone that are not also somebody's ordinary skill (a name
+    that is a skill on someone is already shown as one)."""
+    names = {n.casefold() for n in store.private_tag_names()}
+    rows = store._rows("SELECT DISTINCT tag FROM candidate_private_tags WHERE lower(tag) NOT IN "
+                       "(SELECT lower(tag) FROM candidate_tags)")
+    return names | {r["tag"].casefold() for r in rows if r["tag"]}
+
+
+def is_private(store: Store, value: str, names: set[str]) -> bool:
+    v = " ".join(str(value or "").split())
+    if not v or not names:
+        return False
+    group = {n.casefold() for n in store.skill_group_names(v)} | {v.casefold()}
+    return bool(group & names)
+
+
 def redact_filter(store: Store, label: str, value: str) -> str:
     """The text of a filter line for a file that may be sent on: a private tag name is never printed, so the
     filter's value becomes "a private tag" when it is one (the Skill filter, or any piece of the Skills filter)."""
     if label not in ("Skill", "Skills"):
         return value
-    names = {n.casefold() for n in store.private_tag_names()}
+    names = private_names(store)
     if not names:
         return value
     if label == "Skill":
-        group = {n.casefold() for n in store.skill_group_names(value)} | {value.casefold()}
-        return PRIVATE_WORDS if group & names else value
+        return PRIVATE_WORDS if is_private(store, value, names) else value
     parts = re.split(r"( and | or |,)", value)
-    return "".join(PRIVATE_WORDS if p.strip().casefold() in names else p for p in parts)
+    out = []
+    for p in parts:
+        lead = p[:len(p) - len(p.lstrip())]
+        out.append(lead + PRIVATE_WORDS if p.strip() and is_private(store, p.strip(), names) else p)
+    return "".join(out)
+
+
+def redact_text(store: Store, text: str, names: set[str] | None = None) -> str:
+    """Free text (a typed query, a sentence) with every private tag name in it, as a whole word in any case,
+    replaced by "a private tag"."""
+    names = private_names(store) if names is None else names
+    out = str(text or "")
+    for n in sorted(names, key=len, reverse=True):  # the longest first, so "sourced-nov-2" is not half replaced
+        out = re.sub(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])", PRIVATE_WORDS, out, flags=re.I)
+    return out
+
+
+def describe_for_ai(store: Store, params: dict[str, Any]) -> str:
+    """A saved search in plain words (searchquery.describe) as an AI app may read it: every private tag name, in
+    the skill filter, the skills list, the highlights or the typed words, reads "a private tag"."""
+    from .searchquery import describe, join_hl, parse_hl  # searchquery imports the store side; keep this lazy
+
+    names = private_names(store)
+    if not names:
+        return describe(params)
+    p = dict(params or {})
+    if p.get("tag"):
+        p["tag"] = redact_filter(store, "Skill", str(p["tag"]))
+    if p.get("skills"):
+        p["skills"] = ", ".join(PRIVATE_WORDS if is_private(store, s.strip(), names) else s.strip()
+                                for s in str(p["skills"]).split(",") if s.strip())
+    if p.get("hl"):
+        pairs = parse_hl(p["hl"])
+        p["hl"] = join_hl([(PRIVATE_WORDS if is_private(store, n, names) else n, c) for n, c in pairs])
+    return redact_text(store, describe(p), names)
 
 
 def search_hint(store: Store, q: str, total: int) -> str:

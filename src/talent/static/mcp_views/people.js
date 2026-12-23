@@ -202,6 +202,7 @@ function showCompare(ids,btn){
  if(!canCall()){askClaude("Compare these candidates side by side: "+peopleLabel(S.people.filter(p=>ids.includes(p.id))),btn);return}
  btn.disabled=true;announce("Comparing "+ids.length+" people.");
  const cargs={candidate_ids:ids};if(hlList(S).length)cargs.highlight=hlArgs(S);
+ if(ARGS&&Number.isInteger(ARGS.job_id))cargs.job_id=ARGS.job_id;  // the hiring manager page is for the job this list is about
  callTool("compare_candidates",cargs).then(r=>{btn.disabled=false;
   const d=r&&r.structuredContent;
   if(r&&r.isError||!d||!Array.isArray(d.people)){announce(said(r)||"Couldn't compare them.");return}

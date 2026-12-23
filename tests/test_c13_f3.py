@@ -119,18 +119,21 @@ def test_highlight_colors_are_named_and_counted(store):
 def test_hiring_manager_view_drops_the_recruiters_own_columns(store):
     ids = six(store)[:3]
     job = store.add_job("Data Engineer", "Acme")
-    store.add_to_pipeline(ids[0], job["id"], "Interview")
+    for i in ids:
+        store.add_to_pipeline(i, job["id"], "Interview")
     q = ",".join(map(str, ids))
     c = local_client(store)
-    html = c.get(f"/candidates/compare?ids={q}&hl=python:green&view=hm").text
+    html = c.get(f"/candidates/compare?ids={q}&hl=python:green&view=hm").text  # the one job they share
     for gone in ("Found via", "Last contacted", "Added", "never contacted", "Open profile", "Remove", 'class="cbub',
                  "Back to Candidates", 'class="top"', 'class="foot"', "127.0.0.1", "localhost"):
         assert gone not in html, gone
-    assert "Data Engineer (Acme): Interview" in html
+    # cycle 20: the page is about one job, named in the heading; no Jobs and stages row, no stage named
+    assert 'Hiring manager comparison: <span id="hm-job">Data Engineer</span>' in html
+    assert "Jobs and stages" not in html and ": Interview" not in html
     assert "Emily Chen" in html and 'data-hl="green"' in html and "linkedin.com/in/emily" in html
     assert not re.search(r'href="/candidates/\d', html) and 'href="/jobs/' not in html
     full = c.get(f"/candidates/compare?ids={q}&hl=python:green").text
-    assert f"view=hm" in full and 'id="hm-view"' in full
+    assert f"view=hm&amp;job={job['id']}" in full and 'id="hm-view"' in full
     assert f"/candidates/share?ids={ids[0]}%2C{ids[1]}%2C{ids[2]}&amp;hl=python%3Agreen" in full and 'id="share-xlsx"' in full
     assert "@media print" in (ROOT / "src/talent/static/style.css").read_text().split("Compare people (/candidates/compare)")[1]
 

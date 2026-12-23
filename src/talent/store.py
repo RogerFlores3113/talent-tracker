@@ -5161,10 +5161,23 @@ class Store:
         from .searchquery import search_kwargs
         return row["params"].get("q", ""), search_kwargs(row["params"])
 
+    @contextmanager
+    def saved_search_scope(self, row: dict[str, Any]):
+        """Run a saved search the recruiter made with the filters the app window uses (its tag filter also finds a
+        private tag), wherever it runs, so its count, the AI app's run of it and opening it in the app all find the
+        same people. One the AI app saved runs as the AI app's own searches do."""
+        token = LOCAL_VIEW.set(True) if row.get("created_by") != "ai" else None
+        try:
+            yield
+        finally:
+            if token is not None:
+                LOCAL_VIEW.reset(token)
+
     def run_saved_search(self, ref: int | str, *, limit: int = 25, offset: int = 0) -> tuple[dict[str, Any], SearchResult]:
         row = self.get_saved_search(ref)
         q, kw = self._saved_kwargs(row)
-        return row, self.search_candidates(q, limit=limit, offset=offset, **kw)
+        with self.saved_search_scope(row):
+            return row, self.search_candidates(q, limit=limit, offset=offset, **kw)
 
     def saved_search_counts(self, row: dict[str, Any]) -> tuple[int, int]:
         """(people who match now, how many of them were saved after the search was last opened)."""
@@ -5173,10 +5186,12 @@ class Store:
         stamp = (self._conn.total_changes, self._conn.execute("PRAGMA data_version").fetchone()[0])
         if stamp != self._saved_counts_stamp:
             self._saved_counts, self._saved_counts_stamp = {}, stamp
-        key = (row["id"], json.dumps(row["params"], sort_keys=True), row.get("seen_max_id"), row.get("last_viewed_at"))
-        if key not in self._saved_counts:
-            self._saved_counts[key] = self._saved_search_counts(row)
-        return self._saved_counts[key]
+        with self.saved_search_scope(row):  # the same filters as opening it
+            key = (row["id"], json.dumps(row["params"], sort_keys=True), row.get("seen_max_id"),
+                   row.get("last_viewed_at"), LOCAL_VIEW.get())
+            if key not in self._saved_counts:
+                self._saved_counts[key] = self._saved_search_counts(row)
+            return self._saved_counts[key]
 
     def saved_search_new_after(self, row: dict[str, Any]) -> int:
         """The candidate id the search was last opened at: people with a higher id are new since then."""
