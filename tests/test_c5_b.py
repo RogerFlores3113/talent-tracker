@@ -68,7 +68,8 @@ def test_today_shows_an_onsite_loop_as_one_card_and_digest_keeps_a_moved_session
     status = actions.job_status_text(store, job["id"])
     later = actions.local_time(_local(5, 14), "%a %b %-d")
     assert "- Jordan Lee: 4 interviews:" in status and later in status
-    assert "Onsite: part 4" in actions.status_digest(store)
+    digest = actions.status_digest(store)  # client-facing: round names only (cycle 20)
+    assert digest.count(" Onsite") >= 4 and "part 4" not in digest
 
 
 def test_loop_note_no_longer_says_nothing_to_cancel(store):
@@ -127,7 +128,7 @@ def test_passed_offers_the_next_stage(store):
     res = [i for i in actions.action_items(store)["items"] if i["kind"] == "interview_result"]
     assert len(res) == 1 and res[0]["next_stage"] == "Interviews" and res[0]["notes"] is None
     assert res[0]["title"] == "Mei Lin Zhao passed HM screen"
-    assert "- Mei Lin Zhao passed HM screen (" in actions.job_status_text(store, job["id"])
+    assert "- Mei Lin Zhao passed the interview (" in actions.job_status_text(store, job["id"])  # no free text
     # A new interview booked counts as the next step already taken.
     store.log(c["id"], "interview", "Panel", at=_local(4, 10), job_id=job["id"])
     assert not [i for i in actions.action_items(store)["items"] if i["kind"] == "interview_result"]

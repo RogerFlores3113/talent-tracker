@@ -902,9 +902,13 @@ def report(store: Store, key: str, since: str | datetime | None = None, until: s
     held_open = {k[1] for k, e in held.items() if group(k[1], e["body"]) == "hired"} & {
         j["id"] for j in jobs if j["status"] == "closed" and in_range(j.get("updated_at") or "")}
     live = live + [j for j in jobs if j["id"] in held_open]
-    for k, e in held.items():  # until it's reviewed, they stand where they were before the AI's move
+    for k, e in held.items():  # until it's reviewed, a hire stands where it was before the AI's move
         prev = hist[k][-2] if len(hist[k]) > 1 else None
-        if prev:
+        if group(k[1], e["body"]) == "out":
+            # A move out (Rejected, Withdrawn) counts as ended for the client: they aren't listed in process at
+            # their old stage, and the no isn't told either until the recruiter reviews it. Like job_pipeline.
+            current.pop(k, None)
+        elif prev:
             current[k] = prev["body"]
         else:
             current.pop(k, None)
@@ -947,6 +951,8 @@ def report(store: Store, key: str, since: str | datetime | None = None, until: s
     moves: list[dict[str, Any]] = []
     spans: dict[str, list[float]] = {g: [] for g in IN_PLAY}
     closing = _close_out_entries(store, ids)
+    # Someone whose AI move out waits for review isn't in the update at all: no line for their earlier moves either.
+    held_out = {k for k, e in held.items() if group(k[1], e["body"]) == "out"}
     for (cid, jid), entries in hist.items():
         entries = [e for e in entries if e["id"] not in held_ids]
         stages = [e["body"] for e in entries]
@@ -962,7 +968,7 @@ def report(store: Store, key: str, since: str | datetime | None = None, until: s
                 nxt = now.isoformat()
             if nxt and g in IN_PLAY and not e["imported"] and not hidden(jid, e["body"]):
                 spans[g].append((to_dt(nxt) - to_dt(e["at"])).total_seconds() / 86400)
-            if not in_range(e["at"], e["id"]) or e["imported"] or hidden(jid, e["body"]):
+            if not in_range(e["at"], e["id"]) or e["imported"] or hidden(jid, e["body"]) or (cid, jid) in held_out:
                 continue
             if e["id"] not in closing:  # a close-out is "position filled", not people the client turned down
                 period[g].add(cid)
@@ -989,7 +995,8 @@ def report(store: Store, key: str, since: str | datetime | None = None, until: s
     ai_moves = _unreviewed_ai(store, moves)
     ai_ids = {a["entry_id"] for a in ai_moves}
     held_moves = [{"action_id": e["action_id"], "entry_id": e["id"], "candidate_id": cid, "name": e["candidate_name"],
-                   "stage": e["body"], "job": by_id[jid]["title"], "job_id": jid, "at": e["at"], "held": True}
+                   "stage": e["body"], "job": by_id[jid]["title"], "job_id": jid, "at": e["at"], "held": True,
+                   "group": group(jid, e["body"])}
                   for (cid, jid), e in held.items()]
     ai_moves = sorted(ai_moves + held_moves, key=lambda m: m["action_id"])
     for m in moves:
@@ -1286,9 +1293,17 @@ def held_text(held: list[dict[str, Any]], shown: int = 5) -> str:
     listed = ", ".join(f"{quoted(m['name'])} to {m['stage']} ({m['job']})" for m in held[:shown])
     more = f" and {len(held) - shown} more" if len(held) > shown else ""
     it = "it" if len(held) == 1 else "them"
+    outs = [m for m in held if m.get("group") == "out"]
+    if not outs:  # a hire waits: the person stays listed where they stood, the hire isn't told
+        what = f"leaves {it} out until you do"
+    elif len(outs) == len(held):  # a move out waits: the person is out of the update text and its files
+        what = (f"leaves {it} out until you do, and doesn't list {'that person' if len(held) == 1 else 'those people'} "
+                "as in process either")
+    else:
+        what = (f"leaves {it} out until you do; anyone moved out isn't listed as in process either")
     return (f"({len(held)} held back, review first) {listed}{more}: your AI app made "
             f"{'this move' if len(held) == 1 else 'these moves'} and you haven't reviewed {it}, so the update text "
-            f"leaves {it} out until you do")
+            f"{what}")
 
 
 def ai_moves_text(moves: list[dict[str, Any]], shown: int = 5) -> str:
@@ -1386,21 +1401,22 @@ def _plain_day(iso: str) -> str:
 
 
 def upcoming_lines(rep: dict[str, Any]) -> list[str]:
-    """One line per interview, and one per loop: '- Jordan Ellis (Backend): onsite, 4 sessions, Tue Nov 10 and
-    Thu Nov 12'."""
+    """One line per interview, and one per loop: '- Mon Jan 4, 5:00 PM EST: Jordan Ellis (Backend), Onsite', '- Jordan
+    Ellis (Backend): Onsite, 4 sessions, Tue Nov 10 and Thu Nov 12'. The client reads these, so an interview shows
+    only its time and a neutral round name (actions.client_round), never the summary's free text or interviewer."""
     tz = rep["client"].get("time_zone")
     out, done = [], set()
     for u in rep["upcoming"]:
         if u.get("loop_size", 1) < 2:
-            out.append(f"- {u['at_client']}: {u['name']} ({u['job']})" + (f", {u['label']}" if u.get("label") else ""))
+            out.append(f"- {u['at_client']}: {u['name']} ({u['job']}), {actions.client_round(u.get('summary'))}")
             continue
         if u["loop"] in done:
             continue
         done.add(u["loop"])
         group = [x for x in rep["upcoming"] if x.get("loop") == u["loop"]]
         days = list(dict.fromkeys(in_zone(x["at"], tz, "%a %b %-d") for x in group))
-        heads = {((x.get("summary") or "").strip().splitlines() or [""])[0].split(":")[0].strip().lower() for x in group}
-        kind = next(iter(heads)) if len(heads) == 1 and 0 < len(next(iter(heads))) <= 30 else "interview loop"
+        heads = {actions.client_round(x.get("summary")) for x in group}
+        kind = next(iter(heads)) if len(heads) == 1 and heads != {"Interview"} else "Interview loop"
         when = days[0] if len(days) == 1 else ", ".join(days[:-1]) + " and " + days[-1]
         out.append(f"- {u['name']} ({u['job']}): {kind}, {len(group)} sessions, {when}")
     return out

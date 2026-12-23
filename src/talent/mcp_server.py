@@ -4284,7 +4284,8 @@ def build_server(store: Store, search: SearchService | None = None) -> FastMCP:
         """Submit someone to the job's client: move them into the job's Submitted stage (dated now) and draft a
         short submittal write-up (profile, about, skills) with who to email. Like the Share file, it has no
         private notes, no comp or availability taken from them, and no email or phone (also taken out of About and
-        work history) unless the recruiter asked: include_notes=True adds their newest screen notes and any comp or
+        work history) unless the recruiter asked: include_notes=True adds their newest screen notes on this job (never
+        a note logged with no job; a phone or email in them is taken out unless include_contact) and any comp or
         availability a note says, include_contact=True adds the person's email and phone. Someone rejected or
         withdrawn in the job is refused: there is nothing to send. why_fit is one line on why they fit this job, and
         note is an optional personal note: both go into the write-up, so ask the recruiter for the fit line. If the

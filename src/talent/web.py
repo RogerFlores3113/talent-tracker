@@ -3398,11 +3398,26 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         except NotFound:
             raise HTTPException(404, "Client not found")
 
-    def client_report_or_error(c: dict[str, Any], since: str, until: str) -> tuple[dict[str, Any], str]:
+    def client_report_or_error(c: dict[str, Any], since: str, until: str,
+                               manager: str | None = None) -> tuple[dict[str, Any], str]:
         try:
-            return reports.report(store, c["key"], since or None, until or None), ""
+            return reports.report(store, c["key"], since or None, until or None, manager=manager), ""
         except ValueError as exc:
-            return reports.report(store, c["key"]), str(exc)
+            return reports.report(store, c["key"], manager=manager), str(exc)
+
+    def export_manager(request: Request) -> str | None:
+        """The hiring manager an export is for (?manager=, a manager_key; '' for jobs with no hiring manager), or None
+        for the whole client. Each manager's section on the client page links its own files, so a file never carries
+        another manager's people."""
+        if "manager" not in request.query_params:
+            return None
+        return reports.manager_key(str(request.query_params.get("manager") or ""))
+
+    def export_name(c: dict[str, Any], manager: str | None) -> str:
+        name = re.sub(r"[^A-Za-z0-9-]+", "-", c["slug"]).strip("-") or "client"
+        if manager is None:
+            return name
+        return name + "-" + (re.sub(r"[^A-Za-z0-9-]+", "-", manager).strip("-") or "no-manager")
 
     @app.get("/clients/{slug}/desk", response_class=HTMLResponse)
     def client_desk_page(request: Request, slug: str):
@@ -3549,21 +3564,24 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         return RedirectResponse(f"/clients/{c['slug']}?{urlencode({'notice': notice})}", status_code=303)
 
     @app.get("/clients/{slug}/pipeline.csv")
-    def client_csv(slug: str, since: str = "", until: str = "", out: str = ""):
+    def client_csv(request: Request, slug: str, since: str = "", until: str = "", out: str = ""):
         c = client_or_404(slug)
-        rep, _ = client_report_or_error(c, since, until)
+        manager = export_manager(request)
+        rep, _ = client_report_or_error(c, since, until, manager)
         stamp = datetime.now().strftime("%Y-%m-%d")
-        name = re.sub(r"[^A-Za-z0-9-]+", "-", c["slug"]).strip("-") or "client"
+        name = export_name(c, manager)
         return Response(reports.pipeline_csv(rep, with_out=out == "1"), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{name}-pipeline-{stamp}.csv"'})
 
     @app.get("/clients/{slug}/pipeline.xlsx")
-    def client_xlsx(slug: str, since: str = "", until: str = "", out: str = ""):
+    def client_xlsx(request: Request, slug: str, since: str = "", until: str = "", out: str = ""):
         c = client_or_404(slug)
-        rep, _ = client_report_or_error(c, since, until)
+        manager = export_manager(request)
+        rep, _ = client_report_or_error(c, since, until, manager)
         head, rows = reports.pipeline_table(rep, with_out=out == "1", typed=True)
-        name = re.sub(r"[^A-Za-z0-9-]+", "-", c["slug"]).strip("-") or "client"
-        return xlsx_response(xlsx_export.pipeline_workbook(head, rows, client=c["name"]),
+        name = export_name(c, manager)
+        who = c["name"] + (f" ({rep['manager']})" if manager is not None and rep.get("manager") else "")
+        return xlsx_response(xlsx_export.pipeline_workbook(head, rows, client=who),
                              f"{name}-pipeline-{datetime.now().strftime('%Y-%m-%d')}.xlsx")
 
     # ------------------------------------------------------- dashboard acts

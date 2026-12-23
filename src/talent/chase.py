@@ -448,14 +448,17 @@ def writeup(store: Store, candidate_id: int, job_id: int, why_fit: str | None = 
     app = store._row("SELECT notes FROM applications WHERE candidate_id = ? AND job_id = ?", (candidate_id, job_id))
     notes = [r["body"] for r in store._rows(
         """SELECT body FROM timeline WHERE candidate_id = ? AND kind IN ('note', 'call', 'meeting')
-           AND (job_id = ? OR job_id IS NULL) AND coalesce(body, '') <> ''
+           AND job_id = ? AND coalesce(body, '') <> ''
            AND NOT (json_valid(data) AND json_extract(data, '$.struck_at') IS NOT NULL)
-           ORDER BY (job_id IS NULL), at DESC, id DESC LIMIT ?""", (candidate_id, job_id, WRITEUP_NOTES * 3))]
+           ORDER BY at DESC, id DESC LIMIT ?""", (candidate_id, job_id, WRITEUP_NOTES * 3))]
+    # Only notes tied to this job: one logged with no job may be about another client ("also interviewing at...").
     if app and (app.get("notes") or "").strip() and app["notes"].strip() not in notes:
         notes.insert(0, app["notes"].strip())
     notes = list(dict.fromkeys(n for n in (screen_note(x) for x in notes) if n))[:WRITEUP_NOTES]
     if not include_notes:
         notes = []
+    elif not include_contact:  # like About and work history: a phone or email typed in a note is taken out
+        notes = [t for t in (xlsx_export.strip_contact(n)[0].strip() for n in notes) if t]
     about_text = cand.get("about") or ""
     if not include_contact:
         about_text = xlsx_export.strip_contact(about_text)[0]
@@ -516,7 +519,8 @@ def writeup(store: Store, candidate_id: int, job_id: int, why_fit: str | None = 
         ("comp", bool(comp)),
         ("availability", bool(avail))) if on]
     left_out = [x for x, on in (
-        ("email, phone and profile link (also taken out of About and work history)", not include_contact),
+        ("email, phone and profile link (also taken out of About, work history and your notes)"
+         if notes else "email, phone and profile link (also taken out of About and work history)", not include_contact),
         ("your private notes and any comp or availability taken from them", not include_notes)) if on]
     return {"subject": subject, "body": body, "included": included, "left_out": left_out, "to": to, "email": _mailto(to, subject, body), "client": c.get("name"),
             "client_slug": c.get("slug"), "manager": manager or None, "has_comp": bool(comp), "has_availability": bool(avail),

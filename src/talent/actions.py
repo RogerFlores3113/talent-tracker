@@ -247,6 +247,27 @@ def interview_name(t: dict[str, Any], limit: int = 60) -> str:
     return line if len(line) <= limit else line[:limit - 3].rstrip() + "..."
 
 
+# The round names a client may read. An interview's own summary is the recruiter's free text ("Onsite. Cell
+# 737-555-0199, wants 150k"), so client-facing text never pastes it: only one of these, or "Interview".
+CLIENT_ROUNDS = ("phone screen", "screen", "recruiter screen", "technical", "technical screen", "coding",
+                 "system design", "onsite", "on-site", "panel", "final", "final round", "hiring manager", "culture",
+                 "references")
+
+
+def client_round(t: dict[str, Any] | str | None) -> str:
+    """The neutral round name a client reads for an interview: its summary title-cased when, trimmed, in any case and
+    without trailing punctuation, it is one of CLIENT_ROUNDS ('Onsite', 'Final Round'); else 'Interview'. The head of
+    a session title ('Onsite' in 'Onsite: system design') counts too, so a loop's sessions still read as Onsite. Only
+    a listed name ever comes out, whatever else the summary says. Takes the interview row or its summary."""
+    text = str((t if isinstance(t, str) or t is None else (t.get("body") or t.get("summary"))) or "").strip()
+    first = (text.splitlines() or [""])[0]
+    for part in (text, first.split(":")[0] if ":" in first else ""):
+        key = re.sub(r"[\s.,;:!?\-]+$", "", " ".join(part.split()).lower())
+        if key in CLIENT_ROUNDS:
+            return key.title()
+    return "Interview"
+
+
 def interviewer_of(t: dict[str, Any]) -> str:
     return tidy_names(str(_iv_data(t).get("interviewer") or "").strip())
 
@@ -446,8 +467,11 @@ def interview_results(store: Store, job_id: int | None = None, now: datetime | N
         gap = f"{missing} verdict{'' if missing == 1 else 's'} missing"
         if len(g) == 1:
             what = interview_name(first) or "the interview"
-            line = (f"- {name}: {what} ({day}), {gap}" if missing and verdict == "passed"
-                    else f"- {name} {RESULT_WORDS[verdict]} {what} ({day})" + (f", {gap}" if missing else ""))
+            # `line` goes to the client (status update, client report): a neutral round name, never the summary.
+            said = client_round(first)
+            said = "the interview" if said == "Interview" else said
+            line = (f"- {name}: {said} ({day}), {gap}" if missing and verdict == "passed"
+                    else f"- {name} {RESULT_WORDS[verdict]} {said} ({day})" + (f", {gap}" if missing else ""))
         else:
             what = f"the interviews on {day}"
             tally = ", ".join(f"{n} {INTERVIEW_WORDS_LOWER[o]}" for o, n in counts.items())
@@ -574,17 +598,17 @@ def next_interview_days(store: Store, job_id: int, now: datetime | None = None) 
 
 
 def interview_line(name: str, ivs: list[dict[str, Any]]) -> str:
-    """'- Tomasz: Fri Nov 6, 4:30 PM CST (Onsite: system design, with Priya)', or for a loop
-    '- Tomasz: Fri Nov 6, 3 interviews: 9:00 AM CST System design (with Priya); 10:00 AM CST Coding'."""
+    """'- Tomasz: Fri Nov 6, 4:30 PM CST (Onsite)', or for a loop
+    '- Tomasz: Fri Nov 6, 3 interviews: 9:00 AM CST System Design; 10:00 AM CST Coding'. The status update goes to
+    the client, so each session reads only its time and a neutral round name (client_round), never the summary's
+    free text or the interviewer."""
     if len(ivs) == 1:
-        label = interview_label(ivs[0])
-        return f"- {name}: {local_time(ivs[0]['at'], IV_TIME).strip()}" + (f" ({label})" if label else "")
+        return f"- {name}: {local_time(ivs[0]['at'], IV_TIME).strip()} ({client_round(ivs[0])})"
     parts = []
     days = {local_time(i["at"], "%a %b %-d") for i in ivs}
     for i in ivs:
-        bits = [interview_name(i) or "Interview", *([f"(with {interviewer_of(i)})"] if interviewer_of(i) else [])]
         day = f"{local_time(i['at'], '%a %b %-d')}, " if len(days) > 1 else ""
-        parts.append(f"{day}{local_time(i['at'], '%-I:%M %p %Z').strip()} {' '.join(bits)}")
+        parts.append(f"{day}{local_time(i['at'], '%-I:%M %p %Z').strip()} {client_round(i)}")
     if len(days) > 1:  # a session moved to another day is still part of the loop
         return f"- {name}: {len(ivs)} interviews: " + "; ".join(parts)
     return f"- {name}: {local_time(ivs[0]['at'], '%a %b %-d')}, {len(ivs)} interviews: " + "; ".join(parts)
@@ -2133,5 +2157,5 @@ def reasons(store: Store) -> list[tuple[str, str]]:
 __all__ = ["FLAGS", "THRESHOLDS", "NotFound", "action_items", "add_followup", "close_out", "close_out_batches",
            "close_out_hint", "close_out_plan", "company_key", "undo_close_out", "company_rollup", "complete_followup", "due_text", "exit_interviews", "headline",
            "job_label", "job_numbers", "job_status_text", "local_time", "match_companies", "next_interviews",
-           "exit_prompts", "interview_label", "interview_line", "local_days", "manager_rollup", "next_interview_days",
+           "exit_prompts", "client_round", "interview_label", "interview_line", "local_days", "manager_rollup", "next_interview_days",
            "parse_day", "recent_changes", "interview_results", "interview_result_lines", "group_loops", "pass_stage", "default_stage_set", "apply_set_groups", "schedule_followup", "status_digest", "twin_hints", "with_out_stages"]

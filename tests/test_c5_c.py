@@ -348,7 +348,7 @@ def test_date_range_is_said_once_and_interviews_show_their_session(store):
     store.log(ana, "interview", "Onsite: system design", at=when, job_id=be["id"], interviewer="Priya")
     store.log(ana, "interview", "Onsite: coding", at=when, job_id=be["id"], interviewer="Ravi")
     line = next(l for l in reports.report_text(reports.report(store, "acme")).splitlines() if "Ana Ruiz (Backend" in l)
-    assert line.startswith("- Ana Ruiz (Backend Engineer): onsite, 2 sessions, ")  # fixer H: a loop is one line
+    assert line.startswith("- Ana Ruiz (Backend Engineer): Onsite, 2 sessions, ")  # fixer H: a loop is one line
     acme = next(r for r in reports.overview(store) if r["key"] == "acme")
     assert acme["interviews"] == 1  # one person's loop, not two sessions
     assert reports.span_text("2026-11-02T12:00:00+00:00", "2026-11-05T12:00:00+00:00", "UTC") == \

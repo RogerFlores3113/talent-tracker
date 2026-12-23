@@ -41,8 +41,9 @@
     </form>
   </div>
   {% if split_note %}<p class="flash warn no-print" role="note">{{ split_note }}</p>{% endif %}
+  {% set split = sections | length > 1 %}
   {% for s in sections %}{% set tid = 'report-text' if loop.first else 'report-text-' ~ loop.index %}
-  <div class="report-part">
+  <div class="report-part" id="report-part-{{ loop.index }}">
     {% if s.rep.manager is not none %}<h3>{{ s.rep.manager or 'Jobs with no hiring manager' }}</h3>{% endif %}
     {% if s.rep.held %}<p class="fine no-print"><span class="badge overdue">{{ s.rep.held | length }} held back</span> Your AI app's moves into {{ 'hired' if inhouse() else 'placed' }} or out stay out until you review them.</p>{% endif %}
     <pre class="code wrap status-text" id="{{ tid }}">{{ s.text }}</pre>
@@ -58,15 +59,17 @@
       <span class="copy-status"><button type="button" class="btn" data-copy-from="{{ tid }}" data-copy-note="next" data-copy-msg="Copied.">Copy</button><span class="fine" role="status"></span></span>
       {% if s.email %}{% set e = s.email %}<a class="btn" href="{{ e.href }}" title="{% if e.long %}Too long to fill in by link: copy it first, then paste it in.{% elif e.trimmed %}A shorter version, to fit the link. Copy gives the full one.{% endif %}">Email {{ e.to }}{% if e.cc %} (Cc {{ e.cc | join(', ') }}){% endif %}</a>{% endif %}
       {% if s.cc_email %}<a class="btn" href="{{ s.cc_email.href }}">Email with {{ s.cc_email.cc | join(', ') }} on Cc</a>{% endif %}
-      {% if loop.first %}
-      <details class="menu-wrap"><summary class="btn" aria-label="Export this update">Export ▾</summary>
+      {# Each section exports only its own manager's jobs: the links carry the manager, and print prints this section alone. #}
+      {% set q = {'since': since, 'until': until} %}{% if split and s.rep.manager_key is not none %}{% set q = dict(q, manager=s.rep.manager_key) %}{% endif %}
+      {% set whose = (s.rep.manager or 'jobs with no hiring manager') if split and s.rep.manager_key is not none else '' %}
+      <details class="menu-wrap"><summary class="btn" aria-label="Export this update{{ (' for ' ~ whose) if whose }}">Export ▾</summary>
         <ul class="menu">
-          <li><button type="button" data-print>Print or save as PDF</button></li>
-          <li><a href="/clients/{{ c.slug }}/pipeline.csv?{{ {'since': since, 'until': until} | urlencode }}">Pipeline as CSV</a></li>
-          <li><a href="/clients/{{ c.slug }}/pipeline.csv?{{ {'since': since, 'until': until, 'out': '1'} | urlencode }}">CSV with people who are out</a></li>
-          <li><a href="/clients/{{ c.slug }}/pipeline.xlsx?{{ {'since': since, 'until': until} | urlencode }}">Pipeline as xlsx</a></li>
+          {% if split %}<li><button type="button" data-print data-print-part="report-part-{{ loop.index }}">Print or save as PDF</button></li>
+          {% else %}<li><button type="button" data-print>Print or save as PDF</button></li>{% endif %}
+          <li><a href="/clients/{{ c.slug }}/pipeline.csv?{{ q | urlencode }}">Pipeline as CSV</a></li>
+          <li><a href="/clients/{{ c.slug }}/pipeline.csv?{{ dict(q, out='1') | urlencode }}">CSV with people who are out</a></li>
+          <li><a href="/clients/{{ c.slug }}/pipeline.xlsx?{{ q | urlencode }}">Pipeline as xlsx</a></li>
         </ul></details>
-      {% endif %}
       {% if s.rep.manager_key is not none %}<form method="post" action="/clients/{{ c.slug }}/sent" class="inline end" data-confirm="{% if early %}Not due until {{ early }}. {% endif %}Mark {% if s.rep.manager %}{{ s.rep.manager }}'s update{% else %}the update for jobs with no hiring manager{% endif %} as sent{{ ' anyway' if early }}? A copy is kept, and their next update covers what happens from now.{% if s.rep.ai_moves %} {{ s.rep.ai_moves | length }} AI move{{ 's' if s.rep.ai_moves | length != 1 }} in it {{ 'are' if s.rep.ai_moves | length != 1 else 'is' }} not reviewed yet.{% endif %}">
         <input type="hidden" name="manager" value="{{ s.rep.manager_key }}"><input type="hidden" name="since" value="{{ since }}"><input type="hidden" name="until" value="{{ until }}"><input type="hidden" name="ai_seen" value="{{ s.rep.ai_moves | map(attribute='action_id') | join(',') }}">
         <button class="btn" type="submit">Mark this one as sent</button></form>{% endif %}
