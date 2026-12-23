@@ -4888,7 +4888,8 @@ def _track_session(mcp: FastMCP, store: Store, session: str, started: str) -> No
         replay = trust.REPLAY.get()  # a request the recruiter kept on Review: already allowed, in its own session
         token = AI_SESSION.set(trust.REPLAY_SESSION.get() or session)
         # Once this session was shown text that looked like instructions, risky writes wait for review
-        tainted = not replay and injection.tainted(session)
+        app_name = _client_name(mcp)
+        tainted = not replay and injection.tainted(session, store=store, app=app_name)
         itoken = injection.ACTIVE.set(tainted)
         try:
             writes = tool is not None and not getattr(tool.annotations, "readOnlyHint", False)
@@ -4917,9 +4918,10 @@ def _track_session(mcp: FastMCP, store: Store, session: str, started: str) -> No
             res = await original(name, arguments, context=context, convert_result=convert_result)
             if tool is None:
                 return res
-            res, _ = mcp_guard.guard(name, res, read_only=not writes, session=None if replay else session)
+            res, _ = mcp_guard.guard(name, res, read_only=not writes, session=None if replay else session,
+                                     store=store, app=app_name)
             if tainted and writes and review.pending_in(store, session) > held_before:
-                res = mcp_guard.held_reply(res, review.cautious_setting(store), session)
+                res = mcp_guard.held_reply(res, review.cautious_setting(store), session, store=store, app=app_name)
             return res
         finally:
             injection.ACTIVE.reset(itoken)

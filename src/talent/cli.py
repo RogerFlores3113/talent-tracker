@@ -205,6 +205,14 @@ def run_app(port: int = DEFAULT_PORT, open_browser: bool = True) -> None:
             say.info("Updated the Talent Search skills in %s to this version.", label)
     except Exception:
         pass
+    try:  # automatic backups older than 30 days go (the newest stays); never stop the app starting
+        from .importers import prune_old_backups
+
+        gone = prune_old_backups()
+        if gone:
+            say.info("Removed %s automatic backup%s older than 30 days.", gone, "" if gone == 1 else "s")
+    except Exception:
+        pass
     store = Store(db_path())
     app = create_app(store)
     updates.run_checks(store)  # once a day, in the background, unless turned off in Settings
