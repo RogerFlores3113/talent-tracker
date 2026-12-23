@@ -130,12 +130,12 @@
     {{ chips(c.tags, hl=hl, base={}, pos_of=hl_pos, add_only=True) }}
     {% if c.private_tags %}<p class="fine private-tags" id="private-tags"><strong>Private tags</strong> {% for t in c.private_tags %}<a class="chip" href="/candidates?tag={{ t | urlencode }}" title="Only on this computer. Show everyone with this tag.">{{ t }}</a>{% endfor %}</p>{% endif %}
     <dl class="facts">
-      {% if c.email %}<dt>Email</dt><dd><a href="mailto:{{ c.email }}">{{ c.email }}</a></dd>{% endif %}
-      {% if c.other_emails %}<dt>Other emails</dt><dd>{% for e in c.other_emails %}<a href="mailto:{{ e }}">{{ e }}</a>{{ ', ' if not loop.last }}{% endfor %}</dd>{% endif %}
+      {% if c.email %}<dt>Email</dt><dd>{% if c.email | mail_href %}<a href="{{ c.email | mail_href }}">{{ c.email }}</a>{% else %}{{ c.email }}{% endif %}</dd>{% endif %}
+      {% if c.other_emails %}<dt>Other emails</dt><dd>{% for e in c.other_emails %}{% if e | mail_href %}<a href="{{ e | mail_href }}">{{ e }}</a>{% else %}{{ e }}{% endif %}{{ ', ' if not loop.last }}{% endfor %}</dd>{% endif %}
       {% if c.phone %}<dt>Phone</dt><dd>{{ c.phone }}</dd>{% endif %}
-      {% if c.linkedin_url %}<dt>{{ c.linkedin_url | profile_label }}</dt><dd><a href="{{ c.linkedin_url }}" target="_blank" rel="noopener noreferrer">{{ c.linkedin_url | replace('https://', '') | replace('www.', '') }}<span class="sr-only"> (opens in a new tab)</span></a></dd>{% endif %}
-      {% if c.website %}<dt>Website</dt><dd>{% if c.website.startswith('http') %}<a href="{{ c.website }}" target="_blank" rel="noopener noreferrer">{{ c.website }}<span class="sr-only"> (opens in a new tab)</span></a>{% else %}{{ c.website }}{% endif %}</dd>{% endif %}
-      {% for u in c.links or [] %}<dt>{{ u | link_label }}</dt><dd><a href="{{ u }}" target="_blank" rel="noopener noreferrer">{{ u | replace('https://', '') | replace('http://', '') | replace('www.', '') }}<span class="sr-only"> (opens in a new tab)</span></a></dd>{% endfor %}
+      {% if c.linkedin_url %}<dt>{{ c.linkedin_url | profile_label }}</dt><dd>{% if c.linkedin_url | web_href %}<a href="{{ c.linkedin_url | web_href }}" target="_blank" rel="noopener noreferrer">{{ c.linkedin_url | replace('https://', '') | replace('www.', '') }}<span class="sr-only"> (opens in a new tab)</span></a>{% else %}{{ c.linkedin_url }}{% endif %}</dd>{% endif %}
+      {% if c.website %}<dt>Website</dt><dd>{% if c.website | web_href %}<a href="{{ c.website | web_href }}" target="_blank" rel="noopener noreferrer">{{ c.website }}<span class="sr-only"> (opens in a new tab)</span></a>{% else %}{{ c.website }}{% endif %}</dd>{% endif %}
+      {% for u in c.links or [] %}<dt>{{ u | link_label }}</dt><dd>{% if u | web_href %}<a href="{{ u | web_href }}" target="_blank" rel="noopener noreferrer">{{ u | replace('https://', '') | replace('http://', '') | replace('www.', '') }}<span class="sr-only"> (opens in a new tab)</span></a>{% else %}{{ u }}{% endif %}</dd>{% endfor %}
       <dt>Contacted</dt><dd class="contact-line"><span title="{{ c.last_contacted_at | date if c.last_contacted_at else '' }}">{{ (c.last_contacted_at | ago | capitalize) if c.last_contacted_at else 'Never' }}</span> · <form method="post" action="/candidates/{{ c.id }}/contacted" class="inline"><button class="link small" type="submit" aria-label="I contacted them today">Today</button></form></dd>
       {% if c.source %}<dt>Source</dt><dd>{{ c.source }}</dd>{% endif %}
       <dt>Updated</dt><dd>{{ c.updated_at | local('%b %-d, %Y') }}</dd>

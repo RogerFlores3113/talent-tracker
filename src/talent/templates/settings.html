@@ -111,7 +111,7 @@
     <a class="btn" href="/import">Import a CSV</a>
     <a class="btn" href="/candidates/duplicates">Find duplicates</a>
   </p>
-  <p class="fine">Saved on this computer in <code>{{ db_file }}</code>. A backup is made before every import, merge or delete.</p>
+  <p class="fine">Saved on this computer in <code>{{ db_file }}</code>. A backup is made before every import, merge or delete. Backups older than 30 days are removed by themselves (the newest one stays), so people you delete are gone from them within 30 days.</p>
   <details id="backups"{{ ' open' if request.query_params.get('notice') or request.query_params.get('flash_error') }}>
     <summary class="small">Automatic backups {{ backup_count }}</summary>
     <p class="fine"><code>{{ backup_folder }}</code></p>

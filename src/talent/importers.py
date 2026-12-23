@@ -145,6 +145,9 @@ def target_groups() -> list[tuple[str, list[str]]]:
 
 
 BACKUPS_KEPT = 10
+# Automatic backups older than this are removed whenever backups are pruned and when the app starts (the newest one
+# is always kept), so a person deleted here is gone from the backups too after at most this many days.
+BACKUP_MAX_DAYS = 30
 
 _RELATIVE_DATE = re.compile(
     r"^(?:today|tonight|now|yesterday|tomorrow|(?:last|next|this) \w+|(?:a|an|\d+|a few|few) "
@@ -895,11 +898,54 @@ def backup_label_path(backup: Path) -> Path:
 
 
 def prune_backups(reason: str = "import", keep: int = BACKUPS_KEPT) -> None:
-    """Keep the newest `keep` backups taken for this reason, and their labels."""
+    """Keep the newest `keep` backups taken for this reason, and their labels. Then remove every automatic backup
+    older than BACKUP_MAX_DAYS (see prune_old_backups)."""
     old = sorted(backups_dir().glob(f"{_backup_prefix(reason)}*.db"), key=lambda f: (f.stat().st_mtime, f.name))
     for f in old[:-keep] if keep > 0 else []:
         f.unlink(missing_ok=True)
         backup_label_path(f).unlink(missing_ok=True)
+    prune_old_backups()
+
+
+_BACKUP_STAMP = re.compile(r"-(\d{4}-\d{2}-\d{2}-\d{6})(?:-\d+)?\.db$")
+
+
+def _taken_at(f: Path) -> float:
+    """When a backup was taken (seconds since the epoch): the time in its name, else the file's own time."""
+    m = _BACKUP_STAMP.search(f.name)
+    if m:
+        try:
+            return datetime.strptime(m[1], "%Y-%m-%d-%H%M%S").timestamp()  # the name is in this computer's time
+        except (ValueError, OverflowError, OSError):
+            pass
+    try:
+        return f.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def prune_old_backups(days: float = BACKUP_MAX_DAYS, now: float | None = None) -> int:
+    """Remove automatic backups (and their labels) taken more than `days` ago, whatever they were taken for. The
+    single newest backup is never removed, however old, so there is always one to go back to. Returns how many went.
+    A file that can't be removed now (open in another program) is left for the next time."""
+    try:
+        files = [f for f in backups_dir().glob("before-*.db") if f.is_file()]
+    except OSError:
+        return 0
+    if len(files) < 2:
+        return 0
+    stamped = sorted(((_taken_at(f), f.name, f) for f in files), reverse=True)
+    cutoff = (datetime.now().timestamp() if now is None else now) - days * 86400
+    removed = 0
+    for when, _, f in stamped[1:]:  # the newest stays
+        if when < cutoff:
+            try:
+                f.unlink(missing_ok=True)
+                backup_label_path(f).unlink(missing_ok=True)
+                removed += 1
+            except OSError:
+                pass
+    return removed
 
 
 def drop_backup(backup: Path) -> None:

@@ -86,7 +86,7 @@
       {%- elif key == 'added' -%}
         {{ p.created_at | date }}
       {%- elif key == 'links' -%}
-        {% if p.links %}<ul class="plain">{% for l in p.links %}<li><a href="{{ l.url }}" target="_blank" rel="noopener noreferrer">{{ l.label }}<span class="sr-only"> of {{ p.name }} (opens in a new tab)</span></a></li>{% endfor %}</ul>{% else %}<span class="muted">None saved</span>{% endif %}
+        {% if p.links %}<ul class="plain">{% for l in p.links %}<li>{% if l.url | web_href %}<a href="{{ l.url | web_href }}" target="_blank" rel="noopener noreferrer">{{ l.label }}<span class="sr-only"> of {{ p.name }} (opens in a new tab)</span></a>{% else %}{{ l.label }}: {{ l.url }}{% endif %}</li>{% endfor %}</ul>{% else %}<span class="muted">None saved</span>{% endif %}
       {%- elif key == 'about' -%}
         {% if p.id in hide_about_ids %}<span class="muted">About hidden</span>
         {% elif p.about | length > 160 and hm %}<p class="about-full">{{ p.about }}</p>

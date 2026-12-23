@@ -838,6 +838,17 @@ _MIGRATIONS: tuple[Any, ...] = (
     );
     CREATE INDEX candidate_private_tags_tag_idx ON candidate_private_tags(tag);
     """,
+    # c20-b: the hold on an AI session that read text that looked like instructions (injection.taint) lives here too,
+    # so quitting and restarting the AI app's Talent Search server doesn't clear it. `until` is seconds since the epoch.
+    """
+    CREATE TABLE IF NOT EXISTS ai_taint (
+        session TEXT PRIMARY KEY,
+        app     TEXT,
+        until   REAL NOT NULL,
+        why     TEXT
+    );
+    CREATE INDEX IF NOT EXISTS ai_taint_app_idx ON ai_taint(app, until);
+    """,
 )
 # Kinds of AI action and how each is listed on Changes.
 AI_ACTION_KINDS = {
@@ -2427,6 +2438,11 @@ class Store:
             marks = dict(self._conn.execute("SELECT key, value FROM settings WHERE key IN (?, ?)",
                                             tuple(ID_MARKS.values())).fetchall())
             tops = {t: self._conn.execute(f"SELECT coalesce(max(id), 0) FROM {t}").fetchone()[0] for t in ID_MARKS}
+            # holds on AI sessions that read text that looked like instructions stay on across a restore
+            try:
+                taints = [tuple(r) for r in self._conn.execute("SELECT session, app, until, why FROM ai_taint")]
+            except sqlite3.OperationalError:  # a database from before the table (it is added on open)
+                taints = []
             src = sqlite3.connect(uri, uri=True)
             try:
                 src.backup(self._conn)
@@ -2435,6 +2451,11 @@ class Store:
             self._conn.close()
             self._open()
             with self._conn:
+                if taints:
+                    self._conn.executemany(
+                        "INSERT INTO ai_taint(session, app, until, why) VALUES (?, ?, ?, ?) ON CONFLICT(session) DO"
+                        " UPDATE SET until = max(ai_taint.until, excluded.until), app = excluded.app,"
+                        " why = excluded.why", taints)
                 for table, key in ID_MARKS.items():
                     mark = str(marks.get(key) or "0")
                     keep = max(int(mark) if mark.isdigit() else 0, int(tops[table]))
@@ -2475,6 +2496,33 @@ class Store:
                 [(k, str(v)) for k, v in values.items()],
             )
         return self.settings()
+
+    # ------------------------------------------------------------ AI session taint
+    def taint_get(self, session: str) -> dict[str, Any] | None:
+        """The saved hold on this AI session ({session, app, until, why}), or None. See injection.taint."""
+        return self._row("SELECT session, app, until, why FROM ai_taint WHERE session = ?", (session,))
+
+    def taint_put(self, session: str, app: str | None, until: float, why: str | None) -> None:
+        """Save (or lengthen) the hold on an AI session. A later `until` wins; a new `why` replaces the old one."""
+        with self._write():
+            self._conn.execute(
+                "INSERT INTO ai_taint(session, app, until, why) VALUES (?, ?, ?, ?) ON CONFLICT(session) DO UPDATE SET"
+                " until = max(ai_taint.until, excluded.until), app = coalesce(excluded.app, ai_taint.app),"
+                " why = coalesce(excluded.why, ai_taint.why)", (session, app, float(until), why))
+
+    def taint_drop(self, session: str) -> None:
+        with self._write():
+            self._conn.execute("DELETE FROM ai_taint WHERE session = ?", (session,))
+
+    def taint_live_for_app(self, app: str, now: float, exclude: str = "") -> dict[str, Any] | None:
+        """The hold that runs longest among other sessions of the AI app with this name that is still on at `now`."""
+        return self._row("SELECT session, app, until, why FROM ai_taint WHERE app = ? AND until > ? AND session <> ?"
+                         " ORDER BY until DESC LIMIT 1", (app, float(now), exclude))
+
+    def taint_prune(self, now: float) -> None:
+        """Forget holds that ran out."""
+        with self._write():
+            self._conn.execute("DELETE FROM ai_taint WHERE until <= ?", (float(now),))
 
     # ------------------------------------------------------------- candidates
     @staticmethod

@@ -316,6 +316,13 @@ version number, and anything else leaves only through an AI app you use or a bug
 disk encryption (FileVault, BitLocker or LUKS) if the computer holds anything sensitive. The app
 only listens on your own computer (127.0.0.1) and has no accounts.
 
+**Backups and deleted people.** The app makes automatic backups in the `backups` folder inside the
+data folder, before imports, deletes, merges and an AI session's first change. A person you delete
+stays in those backups for up to 30 days: backups older than that are removed when a new backup is
+made and when the app starts (the newest backup is always kept). To remove them now, press
+**Settings > Automatic backups > Delete old backups**, or quit the app and delete the files in the
+`backups` folder.
+
 **What the app does not do.** No telemetry, no analytics, no crash reporting. The app never calls
 an AI service by itself.
 
@@ -324,11 +331,12 @@ an AI service by itself.
 1. **The update check.** When it starts, and every 6 hours after, the app asks GitHub for the
    latest release. GitHub sees your IP address and the app version. Turn it off in **Settings**.
 2. **Your AI app.** When you connect Claude Desktop, ChatGPT desktop or Codex, whatever the AI
-   reads from Talent Search (names, emails, notes, offers) goes to that AI provider, under your
-   own account and their terms. LM Studio runs on your computer, so it stays here. On first
+   reads from Talent Search (names, contact details, notes, work history, offer terms) goes to that
+   AI provider, under your own account and their terms. LM Studio runs on your computer, so it stays here. On first
    launch, the downloaded app adds itself to Claude Desktop and Codex if they are installed; remove
-   it there (see above) if you don't want that. The bundled AI
-   skills may also ask your AI app to search the web, using job titles, skills and locations.
+   it there (see above) if you don't want that. The research prompts
+   and bundled AI skills also ask your AI app to search the web, sending job titles, skills,
+   locations and saved profile links to its web search.
 3. **Bug reports.** Nothing is sent unless you open the prefilled GitHub issue and press Submit.
    Before that, the app takes emails, phone numbers, links, saved people's names, job titles,
    client and company names, note text, your username in file paths, keys and tokens, and AI

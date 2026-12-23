@@ -28,7 +28,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
-from .links import clean_links, link_label
+from .links import clean_links, link_label, mail_href, tel_href, web_href
 from . import __version__, actions, backups, importers, integrations, paths, recipes, review, shortlist, reports
 from . import sessions, skills
 from . import ai_caps, site_guard, trust
@@ -397,6 +397,11 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
     env.filters["change_lines"] = change_lines
     env.filters["profile_label"] = profile_label
     env.filters["link_label"] = link_label
+    # Saved addresses are checked again each time a page shows them: only http(s) web addresses, one plain email
+    # address and a plain phone number become links (see links.web_href); anything else shows as text.
+    env.filters["web_href"] = web_href
+    env.filters["mail_href"] = mail_href
+    env.filters["tel_href"] = tel_href
     env.globals["version"] = __version__
     env.globals["theme"] = lambda: current_theme(store)  # base.html puts it on <html>, so there is no flash of another theme
     env.globals["themes"] = THEMES
@@ -4642,7 +4647,8 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             host = (urlsplit(os.environ.get("TYPESENSE_URL", "").strip()).hostname or "").lower()
             remote = host if host and not _loopback(host) else None
         return page(request, "privacy.html", data_folder=str(data_dir().resolve()), typesense=ts,
-                    folder_private=paths.data_dir_private(), search_remote=remote)
+                    folder_private=paths.data_dir_private(), search_remote=remote,
+                    backup_folder=str(backups_dir().resolve()), backup_days=importers.BACKUP_MAX_DAYS)
 
     @app.get("/report", response_class=HTMLResponse)
     def report_page(request: Request, where: str = ""):
