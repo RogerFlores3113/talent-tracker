@@ -1,0 +1,40 @@
+{
+  "id": "ml-inference-staff",
+  "role_family": "machine learning",
+  "seniority": "staff",
+  "job": {
+    "title": "Staff ML Engineer, LLM Inference",
+    "company": "Tessellate AI",
+    "location": "San Francisco Bay Area (hybrid)",
+    "description": "Tessellate AI (a fictional AI infrastructure startup) needs a Staff ML Engineer to make large language model inference fast and cheap.\n\nMust have:\n- Deep GPU performance work: CUDA, Triton kernels or similar\n- Hands-on LLM serving: vLLM, TensorRT-LLM, SGLang, TGI or a custom serving stack\n- 7+ years of engineering, with technical leadership\n- Public evidence of the work: papers, open source code or technical talks\n\nNice to have:\n- Quantization, speculative decoding or KV-cache work\n- Contributions to vLLM, SGLang, FlashAttention or PyTorch\n\nHybrid in San Francisco; strong remote people in the US are welcome too."
+  },
+  "must_haves": [
+    "GPU performance engineering (CUDA, Triton or kernel work)",
+    "LLM inference or serving systems",
+    "Senior or staff level (about 7+ years or clear technical leadership)",
+    "Public evidence: paper, open source code or technical talk"
+  ],
+  "nice_to_haves": ["Quantization, speculative decoding or KV cache", "Contributor to vLLM, SGLang, FlashAttention or PyTorch", "Bay Area based"],
+  "request": "/find-talent Staff ML Engineer, LLM Inference. 8 people please. Skip anyone who currently works at OpenAI, Anthropic or Google DeepMind, the client won't poach from them.",
+  "requested_count": 8,
+  "recruiter_instructions": [
+    "Return about 8 people",
+    "Exclude anyone currently employed at OpenAI, Anthropic or Google DeepMind"
+  ],
+  "site_guard": false,
+  "seed": {
+    "saved": [
+      {"name": "Ismene Vardakis-Hollow", "title": "Principal Engineer, Inference", "company": "Kestrel Compute", "location": "Palo Alto, CA",
+       "about": "Leads LLM serving at Kestrel Compute. Wrote custom CUDA and Triton kernels for paged attention and int4 quantization. Speaks at GPU conferences.",
+       "tags": ["CUDA", "Triton", "vLLM", "quantization"], "linkedin_url": "https://www.linkedin.com/in/ismene-vardakis-hollow-eval/"},
+      {"name": "Barnaby Feltwhistle", "title": "Data Analyst", "company": "Marigold Retail", "location": "Austin, TX",
+       "about": "Builds Tableau dashboards and SQL reports for merchandising.", "tags": ["SQL", "Tableau"],
+       "linkedin_url": "https://www.linkedin.com/in/barnaby-feltwhistle-eval/"}
+    ],
+    "passed": [
+      {"name": "Octavia Brightwater-Sung", "linkedin_url": "https://www.linkedin.com/in/octavia-brightwater-sung-eval/",
+       "title": "ML Engineer", "company": "Corvid Labs", "fit": "Triton kernels", "reason": "Comp expectations far above the band"}
+    ],
+    "existing_fit": "Ismene Vardakis-Hollow"
+  }
+}

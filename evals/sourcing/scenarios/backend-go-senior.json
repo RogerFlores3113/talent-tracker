@@ -1,0 +1,40 @@
+{
+  "id": "backend-go-senior",
+  "role_family": "engineering",
+  "seniority": "senior",
+  "job": {
+    "title": "Senior Backend Engineer, Payments Platform",
+    "company": "Lumen Ledger",
+    "location": "Remote (US)",
+    "description": "Lumen Ledger (a fictional fintech, 120 people) is hiring a Senior Backend Engineer for its payments platform team.\n\nYou will design and run the services that move money: ledger, payouts and reconciliation.\n\nMust have:\n- 5+ years building backend services in production\n- Strong Go (Golang) in production\n- Distributed systems experience: queues, idempotency, retries, consistency\n- PostgreSQL at scale\n\nNice to have:\n- Payments, banking or ledger domain\n- Open source contributions to Go projects\n- Kubernetes and observability (OpenTelemetry, Prometheus)\n\nLocation: remote within the United States."
+  },
+  "must_haves": [
+    "5+ years of backend engineering",
+    "Production Go (Golang)",
+    "Distributed systems work (queues, consistency, idempotency or similar)",
+    "Based in the United States"
+  ],
+  "nice_to_haves": ["Payments or ledger domain", "Open source Go contributions", "Kubernetes or observability"],
+  "request": "/find-talent Senior Backend Engineer, Payments Platform. Find me 8 strong people. I like people with public Go code I can point the hiring manager to.",
+  "requested_count": 8,
+  "recruiter_instructions": [
+    "Return about 8 people",
+    "Prefer people with public Go code (GitHub or similar) and link it"
+  ],
+  "site_guard": false,
+  "seed": {
+    "saved": [
+      {"name": "Corwin Halvorsen-Teague", "title": "Staff Software Engineer", "company": "Fernwood Bank", "location": "Denver, CO",
+       "about": "Backend engineer with 9 years in Go and PostgreSQL. Built a double-entry ledger and payout reconciliation at Fernwood Bank. Comfortable with Kafka and idempotent APIs.",
+       "tags": ["Go", "PostgreSQL", "Kafka", "payments"], "linkedin_url": "https://www.linkedin.com/in/corwin-halvorsen-teague-eval/"},
+      {"name": "Pippa Ostrander-Vale", "title": "Senior iOS Engineer", "company": "Gullwing Apps", "location": "Seattle, WA",
+       "about": "iOS engineer focused on SwiftUI and accessibility. Ships consumer apps.", "tags": ["Swift", "iOS"],
+       "linkedin_url": "https://www.linkedin.com/in/pippa-ostrander-vale-eval/"}
+    ],
+    "passed": [
+      {"name": "Thaddeus Quillfeather", "linkedin_url": "https://www.linkedin.com/in/thaddeus-quillfeather-eval/",
+       "title": "Backend Engineer", "company": "Orbweave", "fit": "Go and Postgres", "reason": "Not open to moving from his current role"}
+    ],
+    "existing_fit": "Corwin Halvorsen-Teague"
+  }
+}
