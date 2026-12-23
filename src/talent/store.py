@@ -90,6 +90,36 @@ def stage_outcome(name: str) -> str:
     return "open"
 
 
+def _merge_stage_wins(stages: dict[str, dict[str, Any]], theirs: dict[str, Any], ours: dict[str, Any]) -> bool:
+    """Two profiles being merged sit in different stages of the same job: should theirs replace ours?
+    Hired beats anything. Otherwise a stage still in play beats Rejected or Withdrawn, and of two in play the
+    further one wins. Only when both have ended (two exits, or two hires) does the later-dated one win (ours on a tie)."""
+    def outcome(a: dict[str, Any]) -> str:
+        s = stages.get(a["stage"].lower())
+        return s["outcome"] if s else stage_outcome(a["stage"])
+
+    def position(a: dict[str, Any]) -> int:
+        s = stages.get(a["stage"].lower())
+        return s["position"] if s else -1
+
+    t, o = outcome(theirs), outcome(ours)
+    if t != o and "hired" in (t, o):
+        return t == "hired"
+    if t == "open" and o == "open":
+        return position(theirs) > position(ours)
+    if t == "open" or o == "open":
+        return t == "open"
+    return (theirs.get("stage_changed_at") or "") > (ours.get("stage_changed_at") or "")
+
+
+def merge_stage_text(notes: list[dict[str, str]], limit: int = 5) -> str:
+    """'In Backend Engineer, kept Hired and dropped Rejected (the two profiles were in different stages).'"""
+    bits = [f"in {n['job']}, kept {n['kept']} and dropped {n['dropped']}" for n in notes[:limit]]
+    more = f"; and {len(notes) - limit} more job{'' if len(notes) - limit == 1 else 's'}" if len(notes) > limit else ""
+    text = "; ".join(bits) + more
+    return text[0].upper() + text[1:] + " (the two profiles were in different stages)."
+
+
 def normalize_outcome(value: str | None) -> str | None:
     """'Out', 'lost', 'in play', 'hired' -> a stage outcome. None or blank stays None. Raises on anything else."""
     v = re.sub(r"[\s_-]+", " ", (value or "").strip().lower())
@@ -3989,6 +4019,7 @@ class Store:
                                        (keep_id, other_id)).rowcount
             self._conn.execute("UPDATE suggestions SET candidate_id = ? WHERE candidate_id = ?", (keep_id, other_id))
             jobs: list[str] = []
+            stage_notes: list[dict[str, str]] = []  # same job, different stages: which one was kept
             for app in self._rows("SELECT a.*, j.title FROM applications a JOIN jobs j ON j.id = a.job_id"
                                   " WHERE a.candidate_id = ?", (other_id,)):
                 ours = self._row("SELECT * FROM applications WHERE candidate_id = ? AND job_id = ?",
@@ -3997,8 +4028,13 @@ class Store:
                 if ours is None:
                     self._conn.execute("UPDATE applications SET candidate_id = ? WHERE id = ?", (keep_id, app["id"]))
                     continue
-                pos = {s["name"].lower(): s["position"] for s in self.job_stages(app["job_id"])}
-                if pos.get(app["stage"].lower(), -1) > pos.get(ours["stage"].lower(), -1):
+                if app["stage"].lower() == ours["stage"].lower():
+                    continue
+                stages = {s["name"].lower(): s for s in self.job_stages(app["job_id"])}
+                theirs_win = _merge_stage_wins(stages, app, ours)
+                kept, lost = (app, ours) if theirs_win else (ours, app)
+                stage_notes.append({"job": app["title"], "kept": kept["stage"], "dropped": lost["stage"]})
+                if theirs_win:
                     self._conn.execute(
                         "UPDATE applications SET stage = ?, stage_changed_at = ?, notes = coalesce(notes, ?)"
                         " WHERE id = ?", (app["stage"], app["stage_changed_at"], app["notes"], ours["id"]))
@@ -4036,19 +4072,21 @@ class Store:
             body = f"Merged in {other['name']} (id {other_id})" + (": " + ", ".join(bits) if bits else "") + "."
             if dropped:
                 body += " Kept this profile's values. Theirs were: " + dropped_text(dropped) + "."
+            if stage_notes:
+                body += " " + merge_stage_text(stage_notes)
             ts = now_iso()
             by = by if by in CHANGE_SOURCES else "app"
             info = {"id": other_id, "name": other["name"], "email": orow.get("email"),
                     "linkedin_url": orow.get("linkedin_url"), "phone": orow.get("phone"), "timeline": moved,
                     "jobs": jobs, "dropped": dropped,
-                    "other_emails": kept_emails}
+                    "other_emails": kept_emails, "stages": stage_notes}
             self._conn.execute(
                 "INSERT INTO timeline(candidate_id, kind, body, at, created_at, source, data) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (keep_id, CHANGE_KIND, body, ts, ts, CHANGE_SOURCES[by],
                  json.dumps({"by": by, "old": old, "new": fields, "merged": info})))
         cand = self.get_candidate(keep_id)
         cand["_merged"] = {"name": other["name"], "filled": filled, "timeline": moved, "jobs": jobs,
-                           "dropped": dropped}
+                           "dropped": dropped, "stages": stage_notes}
         self.erase_traces()
         return cand
 

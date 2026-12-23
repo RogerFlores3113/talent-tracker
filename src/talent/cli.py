@@ -242,9 +242,12 @@ def _sync(args: argparse.Namespace) -> None:
 
     path = Path(args.file)
     try:
-        header, rows = importers.read_csv(importers.decode(path.read_bytes()))
+        raw = path.read_bytes()
+        header, rows = importers.read_csv(importers.decode(raw))
     except (OSError, ValueError) as exc:
         sys.exit(f"Couldn't read {path.name}: {exc}")
+    if note := importers.encoding_note(raw):
+        print(note)
     store = Store(db_path())
     mapping, prof = importers.mapping_for(store, header, rows)
     prof = prof or {}
@@ -520,7 +523,10 @@ def main(argv: list[str] | None = None) -> None:
             Path(args.file).write_bytes(importers.export_csv_bytes(store, include_private=True))
             print(f"Wrote {store.count_candidates()} candidates to {args.file}.")
         else:
-            header, rows = importers.read_csv(importers.decode(Path(args.file).read_bytes()))
+            raw = Path(args.file).read_bytes()
+            header, rows = importers.read_csv(importers.decode(raw))
+            if note := importers.encoding_note(raw):
+                print(note)
             mapping, prof = importers.mapping_for(store, header, rows)
             try:
                 mapping = importers.apply_map(header, mapping, args.map)

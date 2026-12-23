@@ -166,13 +166,81 @@ _RELATIVE_DATE = re.compile(
     r"(?:,?\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?(?:\s+[a-z/_]+)?)?$", re.I)  # 'yesterday 3pm CT'
 
 
-def decode(data: bytes) -> str:
-    for enc in ("utf-8-sig", "cp1252", "latin-1"):
+_BOM = b"\xef\xbb\xbf"
+
+
+def _windows_text(data: bytes) -> str:
+    """Bytes that aren't UTF-8, read as Windows text (cp1252), or as latin-1 where cp1252 has no character."""
+    try:
+        return data.decode("cp1252")
+    except UnicodeDecodeError:
+        return data.decode("latin-1")
+
+
+def decode_info(data: bytes) -> tuple[str, dict[str, Any]]:
+    """The file's text, and how it was read: {"windows": "none" | "all" | "lines", "lines": [line numbers read as
+    Windows text], "total": lines in the file}.
+
+    A UTF-8 BOM is dropped first. A file that is UTF-8 throughout reads as UTF-8. A file with no UTF-8 line at all
+    (beyond plain ASCII) reads as Windows text (cp1252), as before. A UTF-8 file with a few lines that aren't UTF-8
+    (say one row pasted in from an old Excel sheet) keeps its UTF-8 lines and reads only those lines as Windows
+    text, so one bad line doesn't garble every accent in the file."""
+    data = data.removeprefix(_BOM)
+    try:
+        return data.decode("utf-8"), {"windows": "none", "lines": [], "total": data.count(b"\n") + 1}
+    except UnicodeDecodeError:
+        pass
+    parts = data.split(b"\n")  # each part keeps its "\r" on a Windows file, so line ends come back as they were
+    bad: list[int] = []
+    good_utf8 = False
+    out: list[str] = []
+    for i, part in enumerate(parts, 1):
         try:
-            return data.decode(enc)
+            text = part.decode("utf-8")
+            if not part.isascii():
+                good_utf8 = True
         except UnicodeDecodeError:
-            continue
-    return data.decode("utf-8", errors="replace")
+            bad.append(i)
+            text = _windows_text(part)
+        out.append(text)
+    if not good_utf8:  # nothing here reads as UTF-8: a Windows file through and through
+        return _windows_text(data), {"windows": "all", "lines": [], "total": len(parts)}
+    return "\n".join(out), {"windows": "lines", "lines": bad, "total": len(parts)}
+
+
+def decode(data: bytes) -> str:
+    return decode_info(data)[0]
+
+
+def encoding_note(data: bytes, text: str | None = None) -> str:
+    """One plain line when some or all of the file wasn't UTF-8 and was read as Windows text, so the recruiter can
+    check those names and accents. Empty for a UTF-8 file. With the decoded text, a line is also given as the row
+    the import lists use, when the two differ (a cell with line breaks makes a row run over several lines)."""
+    text_now, info = decode_info(data)
+    if info["windows"] == "all":
+        return ("This file isn't saved as UTF-8, so it was read as Windows text (Windows-1252). If accented names "
+                "look wrong below, save it from Excel as \"CSV UTF-8\" and import that instead.")
+    bad = info["lines"]
+    if not bad:
+        return ""
+    rows: dict[int, int] = {}
+    try:
+        spans = record_lines(text if text is not None else text_now)
+        for row, (a, b) in spans.items():
+            for ln in bad:
+                if a <= ln <= b:
+                    rows.setdefault(ln, row)
+    except (csv.Error, ValueError):
+        rows = {}
+    shown = bad[:5]
+    bits = [f"{ln:,}" + (f" (row {rows[ln]:,})" if ln in rows and rows[ln] != ln else "") for ln in shown]
+    listed = ", ".join(bits[:-1]) + (" and " if len(bits) > 1 else "") + bits[-1]
+    more = f", and {len(bad) - len(shown):,} more" if len(bad) > len(shown) else ""
+    n = len(bad)
+    return (f"{n:,} {'line' if n == 1 else 'lines'} of this file {'was' if n == 1 else 'were'} not UTF-8, so "
+            f"{'it was' if n == 1 else 'they were'} read as Windows text (Windows-1252): "
+            f"{'line' if n == 1 else 'lines'} {listed}{more}. The rest of the file was read as UTF-8. Check the "
+            f"names and accents on {'that line' if n == 1 else 'those lines'}.")
 
 
 def _norm_header(h: str) -> str:
@@ -183,17 +251,55 @@ _KNOWN_HEADERS = ({*FIRST_NAME, *FULL_NAME, *LAST_NAME} - {"first", "last", "con
     _norm_header(w) for _, ws in _HEADER_HINTS for w in ws}
 
 
-def _header_score(line: str) -> int:
-    """How many cells of this line read like column headers ('First Name', 'URL', 'Email Address')."""
-    best = 0
-    for delim in (",", ";", "\t"):
+DELIMITERS = (",", ";", "\t", "|")
+
+
+def _header_split(line: str) -> dict[str, tuple[int, int]]:
+    """For each delimiter: (cells that read like column headers, cells) when the line is split on it."""
+    out: dict[str, tuple[int, int]] = {}
+    for delim in DELIMITERS:
         try:
-            cells = next(csv.reader([line], delimiter=delim))
+            cells = next(csv.reader([line.rstrip("\r\n")], delimiter=delim))
         except (csv.Error, StopIteration):
             continue
-        if len(cells) >= 2:
-            best = max(best, sum(1 for c in cells if _norm_header(c) in _KNOWN_HEADERS))
-    return best
+        out[delim] = (sum(1 for c in cells if _norm_header(c) in _KNOWN_HEADERS) if len(cells) >= 2 else 0,
+                      len(cells))
+    return out
+
+
+def _header_score(line: str) -> int:
+    """How many cells of this line read like column headers ('First Name', 'URL', 'Email Address')."""
+    return max((score for score, _ in _header_split(line).values()), default=0)
+
+
+class _Split(csv.excel):
+    delimiter = ","
+
+
+def _dialect(text: str) -> Any:
+    """How to read this CSV (the preamble already dropped). csv.Sniffer guesses from a sample, but a sample cut
+    through a cell with line breaks can fool it (it then gives up, and comma was assumed). The header line knows
+    better: when the Sniffer fails, or another of , ; tab | splits the header into more column names than the
+    Sniffer's pick, or the Sniffer's pick leaves the header as one cell while another delimiter splits it, that
+    delimiter is used. With no delimiter to go on, it is a comma, as before."""
+    try:
+        sniffed: Any = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
+    except csv.Error:
+        sniffed = None
+    first = next((ln for ln in text.splitlines()[:30] if ln.strip()), "")
+    split = _header_split(first)
+    picked = sniffed.delimiter if sniffed is not None else ","
+    have = split.get(picked, (0, 1))
+    order = {d: i for i, d in enumerate(DELIMITERS)}
+    splits = [(score, cells, -order[d], d) for d, (score, cells) in split.items() if cells >= 2]
+    best = max(splits, default=None)
+    use = best[3] if best and (best[0] > have[0] or have[1] < 2) else picked
+    trust = sniffed is not None and use == sniffed.delimiter  # its other guesses go with its own delimiter only
+    # Quoting as Excel writes it ("" inside a quoted cell), whatever the Sniffer guessed: it says doublequote=False
+    # whenever its sample happens to hold no "", and a later cell with one would then split a row in two.
+    quote = sniffed.quotechar if trust and sniffed.quotechar in ('"', "'") else '"'
+    return type("_Picked", (_Split,), {"delimiter": use, "quotechar": quote,
+                                       "skipinitialspace": bool(trust and sniffed.skipinitialspace)})
 
 
 def _skip_preamble(text: str) -> str:
@@ -211,11 +317,7 @@ def _skip_preamble(text: str) -> str:
 
 def read_csv(text: str) -> tuple[list[str], list[list[str]]]:
     text = _skip_preamble(text)
-    try:
-        dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
-    except csv.Error:
-        dialect = csv.excel
-    rows = [r for r in csv.reader(io.StringIO(text), dialect) if any(c.strip() for c in r)]
+    rows = [r for r in csv.reader(io.StringIO(text), _dialect(text)) if any(c.strip() for c in r)]
     if not rows:
         raise ValueError("That file looks empty.")
     header = [h.strip() for h in rows[0]]
@@ -229,11 +331,7 @@ def record_lines(text: str) -> dict[int, tuple[int, int]]:
     breaks spans several lines, so the file has more lines than rows."""
     kept = _skip_preamble(text)
     offset = text.count("\n") - kept.count("\n")
-    try:
-        dialect = csv.Sniffer().sniff(kept[:4096], delimiters=",;\t")
-    except csv.Error:
-        dialect = csv.excel
-    reader = csv.reader(io.StringIO(kept), dialect)
+    reader = csv.reader(io.StringIO(kept), _dialect(kept))
     out: dict[int, tuple[int, int]] = {}
     n = 0
     before = 0
