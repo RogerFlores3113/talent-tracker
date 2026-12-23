@@ -523,8 +523,11 @@ def main(argv: list[str] | None = None) -> None:
             Path(args.file).write_bytes(importers.export_csv_bytes(store, include_private=True))
             print(f"Wrote {store.count_candidates()} candidates to {args.file}.")
         else:
-            raw = Path(args.file).read_bytes()
-            header, rows = importers.read_csv(importers.decode(raw))
+            try:
+                raw = Path(args.file).read_bytes()
+                header, rows = importers.read_csv(importers.decode(raw))
+            except (OSError, ValueError) as exc:
+                sys.exit(f"Couldn't read {Path(args.file).name}: {exc}")
             if note := importers.encoding_note(raw):
                 print(note)
             mapping, prof = importers.mapping_for(store, header, rows)

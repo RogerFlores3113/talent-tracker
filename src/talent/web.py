@@ -2358,7 +2358,10 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         up = _upload(form)
         if up is None:
             return page(request, "import.html", step="upload", error="That upload expired. Choose the file again.")
-        header, rows = importers.read_csv(importers.decode(up[1].read_bytes()))
+        try:
+            header, rows = importers.read_csv(importers.decode(up[1].read_bytes()))
+        except ValueError as exc:
+            return page(request, "import.html", step="upload", error=str(exc))
         return map_step(request, up[0], header, rows, _form_mapping(form, header),
                         str(form.get("source") or "CSV import"), _file_name(form.get("filename")),
                         add_stages=form.get("add_stages") == "1", move_stages=form.get("move_stages") == "1",
@@ -2377,7 +2380,10 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         raw = path.read_bytes()
         file_text = importers.decode(raw)
         enc_note = importers.encoding_note(raw, file_text)
-        header, rows = importers.read_csv(file_text)
+        try:
+            header, rows = importers.read_csv(file_text)
+        except ValueError as exc:
+            return page(request, "import.html", step="upload", error=str(exc))
         mapping = _form_mapping(form, header)
         source = str(form.get("source") or "CSV import").strip()[:80] or "CSV import"
         add_stages = form.get("add_stages") == "1"
