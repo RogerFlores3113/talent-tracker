@@ -24,17 +24,26 @@ def three(store):
 
 
 # ------------------------------------------------------------------ 1. hiring manager view
+def live(store, *ids, title="Senior Backend"):
+    job = next((j for j in store.list_jobs() if j["title"] == title), None) or store.add_job(title, "Acme")
+    for cid in ids:
+        store.add_to_pipeline(cid, job["id"], "Interview")
+    return job["id"]
+
+
 def test_hm_view_really_leaves_out_a_person_not_in_play(store):
     sofia, maya, kenji = three(store)
-    reject(store, sofia)
+    job = reject(store, sofia)
+    live(store, maya, kenji)
     c = local_client(store)
-    html = c.get(f"/candidates/compare?ids={sofia},{maya},{kenji}&view=hm").text
+    html = c.get(f"/candidates/compare?ids={sofia},{maya},{kenji}&view=hm").text  # the one job all three share
     table = html[html.index('id="compare-table"'):html.index("</table>")]
     glance = html[html.index('id="glance-h"'):html.index('id="side-h"')]
     assert "Sofia" not in table and "Sofia" not in glance and "management" not in html.split('id="hm-left-out"')[0][-0:] + glance
     assert "2 people" in html and "Side by side: 2 people." in html
     line = re.search(r'id="hm-left-out"[^>]*>([^<]+)<', html).group(1)
-    assert "Sofia Example" in line and "left out" in line and "not in play" in line
+    # cycle 20: how many and why, never who (the page may go to the hiring manager)
+    assert "Sofia" not in line and "left out" in line and "no longer in play" in line and job
     # the full comparison still has her
     assert "Sofia" in c.get(f"/candidates/compare?ids={sofia},{maya},{kenji}").text
 
@@ -43,8 +52,9 @@ def test_hm_view_with_fewer_than_two_left_says_so(store):
     sofia, maya, kenji = three(store)
     reject(store, sofia)
     reject(store, maya)
+    live(store, kenji)
     html = local_client(store).get(f"/candidates/compare?ids={sofia},{maya},{kenji}&view=hm").text
-    assert "Fewer than two people are still in play" in html and "Sofia Example" in html
+    assert "Fewer than two people are still in play in Senior Backend" in html and "Sofia Example" not in html
 
 
 # ------------------------------------------------------------------ 2. share with no job
