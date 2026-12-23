@@ -80,9 +80,14 @@ def test_an_earlier_all_day_interview_is_named_as_all_day_in_the_warning(tmp_pat
     try:
         cid, jid = _world(st)
         s = build_server(st)
-        call(s, "log_activity", candidate_id=cid, kind="interview", summary="Onsite", when="2026-12-03", job_id=jid)
+        from datetime import date, timedelta
+        first = date.today() + timedelta(days=10)  # both in the future, so the first still counts as scheduled
+        second = first + timedelta(days=6)
+        call(s, "log_activity", candidate_id=cid, kind="interview", summary="Onsite", when=first.isoformat(),
+             job_id=jid)
         out = text(call(s, "log_activity", candidate_id=cid, kind="interview", summary="Final",
-                        when="2026-12-09T15:00:00+00:00", job_id=jid))
-        assert "Thu Dec 3, all day" in out and "Dec 3, 12:00" not in out
+                        when=f"{second.isoformat()}T15:00:00+00:00", job_id=jid))
+        label = f"{first:%a %b} {first.day}"
+        assert f"{label}, all day" in out and f"{label}, 12:00" not in out
     finally:
         st.close()

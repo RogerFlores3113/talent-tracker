@@ -246,7 +246,7 @@ def test_plan_loop_uses_the_saved_zone_and_an_offset_start(store):
     srv, jid, cid = _loop_world(store)
     reports.save_user_zone(store, "America/Los_Angeles")
     day = date.today() + timedelta(days=2)  # a future weekday, so the planner never skips a start that has passed
-    while day.weekday() >= 5:
+    while day.weekday() >= 5 or loops.us_holiday(day):  # the planner skips weekends and US holidays
         day += timedelta(days=1)
     res = call(srv, "plan_loop", job_id=jid, candidate_id=cid, start=f"{day.isoformat()}T10:00:00-08:00")
     out = text(res)
