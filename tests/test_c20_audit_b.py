@@ -309,7 +309,9 @@ def test_the_app_start_removes_old_backups(monkeypatch):
     monkeypatch.setattr(cli, "_find_running", lambda *ports: None)
     monkeypatch.setattr(cli, "_pick_port", lambda port: 9125)
     monkeypatch.setattr(integrations, "repair_if_packaged", lambda: [])
-    monkeypatch.setattr(integrations, "connect_if_missing", lambda: [])
+    def _no_connect(*a, **k):  # the app never connects an AI app on its own at start
+        raise AssertionError("run_app must not connect AI apps")
+    monkeypatch.setattr(integrations, "connect_found", _no_connect)
     monkeypatch.setattr(skills, "refresh_installed", lambda: [])
     monkeypatch.setattr(updates, "run_checks", lambda store: None)
     monkeypatch.setattr(uvicorn, "run", lambda app, **kw: None)
