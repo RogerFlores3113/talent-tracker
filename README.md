@@ -335,8 +335,9 @@ an AI service by itself.
    message contents out of the logs. It shows you exactly what will be sent.
 4. **Typesense (optional).** Off unless you set it up yourself.
 
-The app has its own **Privacy** page (open it from the footer). A fuller Data Protection Notice is
-coming.
+The app has its own **Privacy** page (open it from the footer). The full
+[Data Protection Notice](docs/PRIVACY.md) covers what the app keeps, every way data can leave,
+backups, deleting data and who to ask.
 
 ## For developers
 
@@ -361,4 +362,5 @@ problem** page), so the report is scrubbed of your data before it goes anywhere.
 
 ## License
 
-Talent Search is free to use. License: to be confirmed.
+Talent Search is free to download and use, and there is no plan to charge for it. See the
+[Data Protection Notice](docs/PRIVACY.md) for how it handles your data.
