@@ -207,7 +207,9 @@ _PRIVATE = (
     # Spelled-out emails: "ana at acme dot com", "ana [at] acme [dot] com", "ana(at)acme.com".
     (re.compile(r"[\w.+'-]+\s*[\[({]\s*at\s*[\])}]\s*[\w-]+(?:(?:\s*[\[({]\s*dot\s*[\])}]\s*|\.|\s+dot\s+)[\w-]+)+"
                 r"|\b[\w.+'-]+\s+at\s+[\w-]+(?:\s+dot\s+[\w-]+)+\b", re.I), "[email removed]"),
-    (re.compile(r"\b(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|dev|co|ai|app|me|in)(?:/\S*)?\b",
+    # A label put in by an earlier scrub ("?token=[secret removed]") counts as part of the link, so it goes whole.
+    (re.compile(r"\b(?:https?://|www\.)(?:\[[a-z ]+ removed\]|\S)+"
+                r"|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|dev|co|ai|app|me|in)(?:/(?:\[[a-z ]+ removed\]|\S)*)?\b",
                 re.I), "[link removed]"),
     # Phone-like digit runs, but not dates such as 2026-11-05.
     (re.compile(r"(?<![\w.])(?!\d{4}-\d{2}-\d{2})\+?\(?\d[\d\s().-]{7,}\d(?![\w.])"), "[phone removed]"),
@@ -315,29 +317,71 @@ def _scrub(text: str) -> str:
     return text
 
 
-def _scrub_names(text: str, names: Iterable[str]) -> str:
-    """Take out saved candidates' names: the full name in any case, and a first name or surname written
-    capitalized (one-word names too)."""
-    if not text:
-        return text
-    folded = text.casefold()
-    full, parts_found = set(), set()
+def _name_parts(names: Iterable[str]) -> tuple[set[str], set[str], set[str]]:
+    """(full names, name parts of 3+ letters, short surnames) of the saved names. A part is each word of the name
+    and each piece of a hyphenated word ("Mary-Jane" gives Mary-Jane, Mary and Jane)."""
+    full, parts, short = set(), set(), set()
     for name in names:
         name = " ".join((name or "").split())
         if len(name) < 3:
             continue
-        if name.casefold() in folded:
-            full.add(name)
-        parts = [p.strip(".,") for p in name.split(" ")]
-        words = [(parts[0], 3), (parts[-1], 2)] if len(parts) > 1 else [(parts[0], 3)]  # surnames like Li or Ng
-        parts_found.update(w for w, least in words if len(w) >= least and w in text)
-    for name in sorted(full, key=len, reverse=True):
-        text = re.sub(r"(?<!\w)" + r"\s+".join(map(re.escape, name.split(" "))) + r"(?!\w)", "[name removed]", text,
-                      flags=re.I)
-    for word in sorted(parts_found, key=len, reverse=True):
-        if word[:1].isupper():
-            text = re.sub(r"(?<!\w)" + re.escape(word) + r"(?!\w)", "[name removed]", text)
+        full.add(name)
+        words = [w.strip(".,;:()\"'") for w in name.split(" ")]
+        for i, word in enumerate(words):
+            for piece in {word, *word.split("-")}:
+                if sum(ch.isalpha() for ch in piece) >= 3:
+                    parts.add(piece)
+                elif i == len(words) - 1 and len(words) > 1 and len(piece) >= 2 and piece[:1].isupper():
+                    short.add(piece)  # surnames like Li or Ng, only as written
+    return full, parts, short
+
+
+def _alternation(words: Iterable[str]) -> str:
+    """One regex that matches any of the words or phrases (spaces match any run of spaces), longest first."""
+    return "|".join(r"\s+".join(map(re.escape, w.split(" "))) for w in sorted(set(words), key=len, reverse=True))
+
+
+def _scrub_names(text: str, names: Iterable[str]) -> str:
+    """Take out saved candidates' names, in any case and as whole words: the full name, and every first name,
+    surname or other part of 3 or more letters ("arjun" too). A surname of 2 letters (Li, Ng) goes when written
+    capitalized."""
+    if not text:
+        return text
+    full, parts, short = _name_parts(names)
+    words = full | parts
+    if words:
+        text = re.sub(r"(?<!\w)(?:" + _alternation(words) + r")(?!\w)", "[name removed]", text, flags=re.I)
+    if short:
+        text = re.sub(r"(?<!\w)(?:" + _alternation(short) + r")(?!\w)", "[name removed]", text)
     return text
+
+
+def _scrub_tags(text: str, tags: Iterable[str]) -> str:
+    """Take out private tag names, in any case and as whole words. Private tags never leave this computer."""
+    tags = {" ".join(t.split()) for t in tags if t and len(t.strip()) >= 2}
+    if not text or not tags:
+        return text
+    return re.sub(r"(?<!\w)(?:" + _alternation(tags) + r")(?!\w)", "[private tag removed]", text, flags=re.I)
+
+
+# Money and pay: $150,000, 150,000 USD, EUR 90k, 180k, 1.2M, 90/hr, 120 an hour, and a number right after a pay
+# word ("comp 180", "base: 150000"). The pay word itself stays.
+_CURRENCY = r"(?:USD|EUR|GBP|CAD|AUD|INR|CHF|JPY|SGD|dollars?|euros?|pounds?|bucks)"
+_MONEY = re.compile(
+    r"[$€£¥₹]\s?\d[\d,.]*(?:\s?(?:[kKmM]|mm|MM)\b)?"
+    r"|\b" + _CURRENCY + r"\s?\d[\d,.]*(?:\s?(?:[kKmM]|mm|MM)\b)?"
+    r"|\b\d[\d,.]*\s?(?:[kK]|mm|MM)\b(?:\s?" + _CURRENCY + r"\b)?"
+    r"|\b\d[\d,.]*\s?(?:[kKmM]\s?)?" + _CURRENCY + r"\b"
+    r"|\b\d[\d,.]*\s?(?:/|per\s|an\s|a\s)\s?(?:hr|hour|h|yr|year|y|mo|month|wk|week|day)\b",
+    re.I)
+_PAY_NUMBER = re.compile(r"\b((?:comp|compensation|salary|base|bonus|rate|pay|ote|equity|wage|wages|offer|stipend|"
+                         r"package)\s*(?:(?:of|is|was|at)\s+|[:=]\s*)?)~?\d[\d,.]*", re.I)
+
+
+def _scrub_money(text: str) -> str:
+    """Take out pay and money figures, leaving "[amount removed]"."""
+    text = _MONEY.sub("[amount removed]", text or "")
+    return _PAY_NUMBER.sub(lambda m: m.group(1) + "[amount removed]", text)
 
 
 def _cut(text: str, spans: list[tuple[int, int, str]]) -> str:
@@ -368,30 +412,44 @@ def _scrub_phrases(text: str, phrases: Iterable[tuple[str, str]]) -> str:
     return _cut(text, spans)
 
 
-NOTE_RUN = 5  # this many words in a row, as written in a saved note, profile or job description
+NOTE_RUN = 3  # this many words in a row, as written in a note on a candidate (timeline or job notes)
+LONG_TEXT_RUN = 5  # this many, as written in a profile (About) or a job description, which use plainer words
+
+# Words that carry nothing on their own: a run made only of these, the plain words and the app's own words below
+# ("on the page", "it is a") is not taken as copied from a note.
+_FILLER = frozenset(
+    "a an and are as at be been but by can could did do does for from had has have he her his i if in into is it "
+    "its me my no not of on or our she so than that the their them then there they this to too up us was we were "
+    "what when which who will with would you your".split())
 
 
-def _scrub_notes(text: str, notes: Iterable[str]) -> str:
-    """Take out text copied from a saved note, profile or job description: any run of NOTE_RUN or more words
-    that also appears, in that order, in one of them."""
+def _plain_words() -> frozenset[str]:
+    return _FILLER | _COMMON_WORDS | _APP_WORDS
+
+
+def _scrub_notes(text: str, notes: Iterable[str], run: int = NOTE_RUN) -> str:
+    """Take out text copied from a saved note, profile or job description: any run of `run` or more words that
+    also appears, in that order and in any case, in one of them."""
     if not text:
         return text
-    grams = set()
+    grams, plain = set(), _plain_words()
     for note in notes:
         words = re.findall(r"\w+", (note or "").casefold())
-        grams.update(tuple(words[i:i + NOTE_RUN]) for i in range(len(words) - NOTE_RUN + 1))
+        grams.update(g for g in (tuple(words[i:i + run]) for i in range(len(words) - run + 1))
+                     if not all(w in plain for w in g))
     if not grams:
         return text
     toks = list(re.finditer(r"\w+", text))
-    spans = [(toks[i].start(), toks[i + NOTE_RUN - 1].end(), "[note removed]")
-             for i in range(len(toks) - NOTE_RUN + 1)
-             if tuple(t.group(0).casefold() for t in toks[i:i + NOTE_RUN]) in grams]
+    spans = [(toks[i].start(), toks[i + run - 1].end(), "[note removed]")
+             for i in range(len(toks) - run + 1)
+             if tuple(t.group(0).casefold() for t in toks[i:i + run]) in grams]
     return _cut(text, spans)
 
 
 def report_private(store: Any) -> dict[str, list]:
     """What a problem report must not carry, from the store: saved people's names, job titles, client and
-    company names, and the text of notes, profiles and job descriptions."""
+    company names, private tag names, the text of notes on people (notes) and of profiles and job descriptions
+    (long_text)."""
     def column(sql: str) -> list[str]:
         return [r["v"] for r in store._rows(sql) if r.get("v")]
 
@@ -400,9 +458,15 @@ def report_private(store: Any) -> dict[str, list]:
         "SELECT DISTINCT company AS v FROM jobs UNION SELECT DISTINCT current_company FROM candidates"
         " UNION SELECT DISTINCT company FROM work_history")]
     notes = column("SELECT body AS v FROM timeline WHERE kind NOT IN ('stage', 'change') AND body IS NOT NULL")
-    notes += column("SELECT about AS v FROM candidates UNION ALL SELECT description FROM jobs"
-                    " UNION ALL SELECT notes FROM applications")
-    return {"names": column("SELECT name AS v FROM candidates"), "phrases": phrases, "notes": notes}
+    notes += column("SELECT notes AS v FROM applications")
+    long_text = column("SELECT about AS v FROM candidates UNION ALL SELECT description FROM jobs")
+    tags = column("SELECT DISTINCT tag AS v FROM candidate_private_tags")
+    try:
+        tags += list(store.private_tag_names())
+    except Exception:  # noqa: BLE001  an older database without the list
+        pass
+    return {"names": column("SELECT name AS v FROM candidates"), "phrases": phrases, "notes": notes,
+            "long_text": long_text, "tags": tags}
 
 
 _STREET = re.compile(r"\b\d{1,6}\s+(?:[\w.'-]+\s+){0,3}?(?:street|st|avenue|ave|road|rd|boulevard|blvd|lane|ln|drive|dr|"
@@ -445,12 +509,41 @@ REPORT_AREAS = ("search", "saving people", "pipeline and stages", "interviews", 
 def _scrub_all(text: str, names: list[str], private: dict[str, list] | None, strict: bool = False) -> str:
     private = private or {}
     text = scrub_generic(text)
+    text = _scrub(text)  # emails, links and phones first, so nothing below eats part of one
     text = _scrub_notes(text, private.get("notes") or ())
+    text = _scrub_notes(text, private.get("long_text") or (), LONG_TEXT_RUN)
+    text = _scrub_money(text)
+    text = _scrub_tags(text, private.get("tags") or ())
     text = _scrub_phrases(text, private.get("phrases") or ())
     text = _scrub_names(text, [*names, *(private.get("names") or ())])
     if strict:  # last, so the labels above stay as they are
         text = scrub_strict(text)
-    return _scrub(text)
+    return text
+
+
+# What each label stands for, in the words a report's note uses to say what was taken out.
+REMOVED_KINDS = (
+    ("[email removed]", "emails"), ("[phone removed]", "phone numbers"), ("[link removed]", "links"),
+    ("[address removed]", "street addresses"), ("[amount removed]", "pay and money figures"),
+    ("[name removed]", "names"), ("[private tag removed]", "private tags"), ("[job removed]", "job titles"),
+    ("[company removed]", "client and company names"), ("[note removed]", "note text"),
+    ("[secret removed]", "keys"), ("[ip removed]", "IP addresses"), ("[user]", "your username"),
+    ("[host]", "your computer's name"),
+)
+
+
+def removed_kinds(before: str, after: str) -> list[str]:
+    """What a scrub took out of `before` to make `after`, as words for a note (["names", "pay and money
+    figures"]). Empty when nothing was taken out."""
+    return [words for label, words in REMOVED_KINDS if after.count(label) > (before or "").count(label)]
+
+
+def removed_line(kinds: list[str]) -> str:
+    """The sentence that says what was taken out, only when something was."""
+    if not kinds:
+        return "Nothing private was found to take out; check it yourself before you submit it."
+    said = kinds[0] if len(kinds) == 1 else ", ".join(kinds[:-1]) + " and " + kinds[-1]
+    return f"Taken out: {said}. Check for anything else private."
 
 
 def _clean_where(where: str) -> str:
@@ -462,22 +555,50 @@ def _clean_where(where: str) -> str:
     return where[:80] or "app"
 
 
-def issue_text(summary: str, details: str = "", where: str = "app", names: Iterable[str] = (),
-               private: dict[str, list] | None = None, strict: bool = False) -> tuple[str, str]:
-    """The (title, body) a problem report would have, with emails, phones, links, the names of saved
-    candidates (pass them as names), and, with private (see report_private), job titles, client and company
-    names and text copied from notes taken out. This is exactly what the GitHub link carries."""
-    names = list(names)
+def issue_report(summary: str, details: str = "", where: str = "app", names: Iterable[str] = (),
+                 private: dict[str, list] | None = None, strict: bool = False) -> dict[str, Any]:
+    """The whole report: title, body, the GitHub link (made only from that scrubbed title and body) and what was
+    taken out (removed, see removed_kinds: empty when nothing was)."""
+    parts = _issue_parts(summary, details, where, list(names), private, strict)
+    title, body = parts["title"], parts["body"]
+    removed: list[str] = []
+    for before, after in parts["pairs"]:
+        removed += [k for k in removed_kinds(before, after) if k not in removed]
+    return {"title": title, "body": body, "url": issue_link(title, body),
+            "removed": [words for _, words in REMOVED_KINDS if words in removed]}
+
+
+def _issue_parts(summary: str, details: str, where: str, names: list[str], private: dict[str, list] | None,
+                 strict: bool) -> dict[str, Any]:
     where = _clean_where(where)
-    title = _scrub_all((summary or "Problem report").strip(), names, private, strict)[:120]
-    details = _scrub_all(details or "", names, private, strict)
+    raw_title = (summary or "Problem report").strip()
+    full_title = _scrub_all(raw_title, names, private, strict)
+    title = full_title[:120]
+    clean_details = _scrub_all(details or "", names, private, strict)
+    clean_where = _scrub_all(where, names, private, strict)
     body = (
-        f"**What happened**\n{details.strip() or title}\n\n"
-        f"**Where**\n{_scrub_all(where, names, private, strict)}\n\n"
+        f"**What happened**\n{clean_details.strip() or title}\n\n"
+        f"**Where**\n{clean_where}\n\n"
         f"**Version**\n{environment_line()}\n\n"
         "_Please remove anything private (names, emails, notes) before submitting._"
     )
-    return title, body
+    return {"title": title, "body": body,
+            "pairs": [(raw_title, full_title), (details or "", clean_details),
+                      (where, clean_where)]}
+
+
+def issue_text(summary: str, details: str = "", where: str = "app", names: Iterable[str] = (),
+               private: dict[str, list] | None = None, strict: bool = False) -> tuple[str, str]:
+    """The (title, body) a problem report would have, with emails, phones, links, money figures, the names of
+    saved candidates (pass them as names), and, with private (see report_private), private tags, job titles,
+    client and company names and text copied from notes taken out. This is exactly what the GitHub link carries."""
+    parts = _issue_parts(summary, details, where, list(names), private, strict)
+    return parts["title"], parts["body"]
+
+
+def issue_link(title: str, body: str) -> str:
+    """The GitHub 'new issue' link for a title and body that were already scrubbed (issue_text)."""
+    return ISSUES_URL + "?" + urlencode({"title": title, "body": body}, quote_via=quote)
 
 
 def issue_url(summary: str, details: str = "", where: str = "app", names: Iterable[str] = (),
@@ -485,7 +606,6 @@ def issue_url(summary: str, details: str = "", where: str = "app", names: Iterab
     """A prefilled GitHub 'new issue' link. Opening it shows GitHub the text (it's in the address);
     it is posted only when the user presses Submit on GitHub.
 
-    Never put candidate data in here.
+    Never put candidate data in here: the link is made only from issue_text's scrubbed title and body.
     """
-    title, body = issue_text(summary, details, where, names, private, strict)
-    return ISSUES_URL + "?" + urlencode({"title": title, "body": body}, quote_via=quote)
+    return issue_link(*issue_text(summary, details, where, names, private, strict))
