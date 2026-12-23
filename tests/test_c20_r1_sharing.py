@@ -7,7 +7,7 @@ from __future__ import annotations
 import csv
 import io
 import zipfile
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import anyio
 import pytest
@@ -39,7 +39,7 @@ def _xlsx_text(data: bytes) -> str:
 
 
 def _soon(days=2, hours=0):
-    return (datetime.now(timezone.utc) + timedelta(days=days, hours=hours)).replace(microsecond=0).isoformat()
+    return (datetime.now(UTC) + timedelta(days=days, hours=hours)).replace(microsecond=0).isoformat()
 
 
 def _ai_move(store, cid, job_id, stage):
@@ -126,7 +126,7 @@ def test_interview_result_line_shows_round_not_summary(store):
     job = store.add_job("Staff Data Engineer", "Acme Corp", stages=STAGES)
     gina = store.add_candidate(name="Gina Goodfit")
     store.add_to_pipeline(gina["id"], job["id"], "Interview")
-    past = (datetime.now(timezone.utc) - timedelta(hours=5)).replace(microsecond=0).isoformat()
+    past = (datetime.now(UTC) - timedelta(hours=5)).replace(microsecond=0).isoformat()
     iv = store.log(gina["id"], "interview", LEAK, at=past, job_id=job["id"])
     store.update_interview(iv["id"], outcome="passed")
     lines = actions.interview_result_lines(store, job["id"])
