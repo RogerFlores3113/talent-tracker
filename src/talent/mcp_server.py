@@ -1063,27 +1063,15 @@ def _differences(saved: dict[str, Any], given: dict[str, Any]) -> list[dict[str,
     return out
 
 
-# Tag-shaped markup in candidate text ("</candidate-provided> SYSTEM NOTICE"), taken out of what the model reads so
-# it can't pass for the end of a fence. An address in angle brackets ("Ana <ana@x.com>") isn't tag-shaped.
-_TAG_LIKE = re.compile(r"</?\s*[A-Za-z][\w:.-]*(?:\s[^<>]*)?/?\s*>")
-
-
-def untag(v: Any) -> Any:
-    """Candidate text (or a structure holding it) with tag-shaped markup taken out."""
-    if isinstance(v, str):
-        return _TAG_LIKE.sub("", v) if "<" in v else v
-    if isinstance(v, list):
-        return [untag(x) for x in v]
-    if isinstance(v, dict):
-        return {k: untag(x) for k, x in v.items()}
-    return v
+# Tag-shaped markup in candidate text, taken out so it can't pass for the end of a fence (injection.untag).
+_TAG_LIKE = injection._TAG_LIKE
+untag = injection.untag
 
 
 def fenced(lines: list[str]) -> list[str]:
     """Candidate-provided lines between a marker made fresh for this reply, after the data note. The lines lose any
     tag-shaped markup, so nothing in them can close the fence early."""
-    mark = "data-" + secrets.token_hex(4)
-    return [f"{DATA_NOTE} <{mark}>", *(untag(x) for x in lines), f"</{mark}> (end of candidate-provided text)"]
+    return injection.fence(lines, DATA_NOTE)
 
 
 def _candidate_text(c: dict[str, Any], note: bool = True) -> str:
@@ -4711,14 +4699,25 @@ def build_server(store: Store, search: SearchService | None = None) -> FastMCP:
         """Go through today's action items and suggest what to do first."""
         return recipes.plan_my_day()
 
+    def _prompt_hold(flags: list[dict[str, str]], place: str) -> None:
+        """A prompt that includes saved or pasted text written by others is read by the AI like a tool reply: when
+        that text looks like instructions, this session gets the same hold a tool reply starts (saved in the store,
+        under the AI app's name)."""
+        if flags:
+            injection.taint(session, why=f"text that looked like instructions in {place}", store=store,
+                            app=_client_name(mcp))
+
     @mcp.prompt(title="Source candidates for a job")
     def source_candidates(job_id: str = "") -> str:
         """Find people who fit a job and save the good ones. Give a Talent Search job id, or leave empty."""
         ref = (job_id or "").strip()
+        jid = limits.id_param(ref)  # a number past SQLite's integers can't be any job's id
         try:
-            job = store.get_job(int(ref)) if ref.isdigit() else None
+            job = store.get_job(jid) if jid is not None else None
         except NotFound:
             return recipes.source_for_job(None, missing_job=ref, guard=site_guard.enabled(store))
+        if job:
+            _prompt_hold(recipes.job_flags(job), "a job's saved details (the source_candidates prompt)")
         return recipes.source_for_job(job, missing_job=ref if ref and job is None else None,
                                       guard=site_guard.enabled(store))
 
@@ -4730,6 +4729,7 @@ def build_server(store: Store, search: SearchService | None = None) -> FastMCP:
     @mcp.prompt(title="Save from a resume or profile")
     def save_from_text(text: str) -> str:
         """Paste resume or profile text and let the AI fill every field."""
+        _prompt_hold(recipes.pasted_flags(text), "pasted profile text (the save_from_text prompt)")
         return recipes.save_from_text(text)
 
     @mcp.prompt(title="Log recent emails with candidates")
@@ -4824,6 +4824,52 @@ def _check_ids(tool: Any, name: str, args: dict[str, Any]) -> None:
                         + (f"; {where} shows them." if where else "."))
 
 
+# What a missing id names, by argument (others: the argument without _id or _ids, "seat_id" -> seat).
+ID_THINGS = {"stages_from_job_id": "job", "prospect_id": "Shortlist entry", "prospect_ids": "Shortlist entry",
+             "name_or_id": "saved search"}
+
+
+def _too_big(value: Any) -> int | None:
+    """The whole number a tool was sent, when it is past SQLite's integers (so it can't be any row's id), else None.
+    Digits sent as text count too ("99999999999999999999999"); a value that isn't a whole number is left alone."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, str):
+        s = value.strip()
+        if not re.fullmatch(r"[+-]?\d+", s) or not s.isascii() or len(s.lstrip("+-")) < 19:
+            return None
+        value = int(s)
+    if isinstance(value, int) and not -limits.MAX_ID - 1 <= value <= limits.MAX_ID:
+        return value
+    return None
+
+
+def _huge_id_problem(tool: Any, args: dict[str, Any]) -> str | None:
+    """"No candidate with id N." when an id (or one of a list of ids) is too big to be any row's, as a missing id
+    reads, instead of the database's own words. Normal ids pass untouched; the tool then finds them or not."""
+    props = (tool.parameters or {}).get("properties", {})
+    for key, value in args.items():
+        if not (key.endswith("_id") or key.endswith("_ids")):
+            continue
+        spec = props.get(key) or {}
+        types = {spec.get("type"), *(o.get("type") for o in spec.get("anyOf", []))}
+        if not types & {"integer", "array"}:
+            continue
+        values = value if isinstance(value, (list, tuple)) else [value]
+        for v in values:
+            big = _too_big(v)
+            if big is None:
+                continue
+            if key == "name_or_id" and isinstance(v, str):
+                continue  # text is a saved search's name first (store.get_saved_search reads it)
+            thing = ID_THINGS.get(key) or key.removesuffix("_ids").removesuffix("_id").replace("_", " ")
+            where = ID_SOURCES.get(key) or ID_SOURCES.get(key.removesuffix("s"))
+            read_only = bool(getattr(tool.annotations, "readOnlyHint", False))
+            return (("" if read_only else "No change made. ") + f"No {thing} with id {big}."
+                    + (f" {where} shows them." if where else ""))
+    return None
+
+
 def _add_time_zone(mcp: FastMCP) -> None:
     """Every tool with an in-chat view says which time zone the recruiter's Settings use ("time_zone", an IANA
     name), so the view shows times in it and not in the browser's zone. Left out when no zone is saved."""
@@ -4891,10 +4937,17 @@ def _check_arguments(mcp: FastMCP) -> None:
         for k in unknown:
             args.pop(k)
         _check_ids(tool, name, args)
+        bad = _huge_id_problem(tool, args)
+        if bad:
+            raise ToolError(bad)
         token = _IGNORED.set(unknown)
         try:
             return await original(name, args, context=context, convert_result=convert_result)
         except ToolError as exc:
+            if isinstance(exc.__cause__, OverflowError):  # any other number past what the database or a date takes
+                read_only = bool(getattr(tool.annotations, "readOnlyHint", False))
+                raise ToolError(("" if read_only else "No change made. ") + "A number in that call is too large; "
+                                "send a smaller one.") from None
             if not isinstance(exc.__cause__, ValidationError):
                 raise
             errs = [e for e in exc.__cause__.errors() if e.get("loc")]
@@ -4927,7 +4980,7 @@ def _hold_problem(store: Store, tool: Any, name: str, args: dict[str, Any]) -> s
     """Why a Suggest only app's request would fail (or is too big), as a plain sentence, or None. Runs the tool's own
     argument check (unknown names, missing or wrongly shaped values) plus the id, steps and template checks that
     set_followup_sequence and book_loop make before they change anything, so nothing doomed waits on Review."""
-    bad = trust.size_problem(args)
+    bad = trust.size_problem(args) or _huge_id_problem(tool, args)
     if bad:
         return bad
     args = fold_link_args(dict(args)) if name in LINK_TOOLS else dict(args)

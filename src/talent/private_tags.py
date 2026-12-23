@@ -97,16 +97,60 @@ def _name_pattern(name: str) -> str:
     return r"(?<![\w-])" + r"[\s_-]+".join(parts) + r"(?![\w-])" if parts else ""
 
 
+MARK = "**"  # the bold marks a search reply puts around matched words
+
+
 def redact_text(store: Store, text: str, names: set[str] | None = None, words: str = PRIVATE_WORDS) -> str:
     """Free text (a typed query, a sentence, a saved search's name) with every private tag name in it, as a whole
-    word in any case and with any of space, - or _ between its words, replaced by "a private tag"."""
+    word in any case and with any of space, - or _ between its words, replaced by "a private tag".
+
+    A search excerpt's **bold** marks don't hide a name ("**dnc**-relocating-spouse", "**Recruiter**: Priya"): names
+    are found in the text as it reads without the marks, and a mark inside a name goes with it (one is put back after
+    the words when needed, so the marks stay paired)."""
     names = private_names(store) if names is None else names
     out = str(text or "")
-    for n in sorted(names, key=len, reverse=True):  # the longest first, so "sourced-nov-2" is not half replaced
-        pat = _name_pattern(n)
-        if pat:
+    pats = [p for p in (_name_pattern(n) for n in sorted(names, key=len, reverse=True)) if p]
+    if not pats:
+        return out
+    if MARK not in out:
+        for pat in pats:  # the longest first, so "sourced-nov-2" is not half replaced
             out = re.sub(pat, lambda _m: words, out, flags=re.I)
-    return out
+        return out
+    return _redact_marked(out, pats, words)
+
+
+def _redact_marked(text: str, pats: list[str], words: str) -> str:
+    """redact_text for text with **marks**: each name is looked for in the text without its marks."""
+    plain: list[str] = []
+    where: list[int] = []  # where each character of the plain text sits in `text`
+    i = 0
+    while i < len(text):
+        if text.startswith(MARK, i):
+            i += len(MARK)
+            continue
+        plain.append(text[i])
+        where.append(i)
+        i += 1
+    flat = "".join(plain)
+    taken = [False] * len(flat)
+    spans: list[tuple[int, int]] = []
+    for pat in pats:  # the longest first; a shorter name inside a longer one already found is skipped
+        for m in re.finditer(pat, flat, flags=re.I):
+            if m.end() > m.start() and not any(taken[m.start():m.end()]):
+                spans.append((m.start(), m.end()))
+                for k in range(m.start(), m.end()):
+                    taken[k] = True
+    if not spans:
+        return text
+    out, last = [], 0
+    for a, b in sorted(spans):
+        start, end = where[a], where[b - 1] + 1
+        out.append(text[last:start])
+        inside = text[start:end].count(MARK)
+        out.append(words + (MARK if inside % 2 else ""))
+        last = end
+    out.append(text[last:])
+    return "".join(out)
 
 
 def for_ai(store: Store, params: dict[str, Any], names: set[str] | None = None) -> tuple[dict[str, Any], bool]:

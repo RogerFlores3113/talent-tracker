@@ -5169,8 +5169,10 @@ class Store:
         r = None
         if not isinstance(ref, int):  # text: a saved search's name wins, even a number like "2", then its id
             r = self._row("SELECT * FROM saved_searches WHERE name = ? COLLATE NOCASE", (" ".join(str(ref).split()),))
-        if r is None and (isinstance(ref, int) or str(ref).strip().isdigit()):
-            r = self._row("SELECT * FROM saved_searches WHERE id = ?", (int(str(ref).strip()),))
+        digits = str(ref).strip()
+        if r is None and (isinstance(ref, int) or digits.isdigit()) and len(digits.lstrip("-")) <= 19 \
+                and 0 <= int(digits) < 2**63:  # a number past SQLite's integers is no saved search's id
+            r = self._row("SELECT * FROM saved_searches WHERE id = ?", (int(digits),))
         if r is None:
             raise NotFound("That saved search isn't there any more.")
         return self._saved_row(r)
