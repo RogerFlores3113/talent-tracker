@@ -2623,11 +2623,15 @@ def export_csv_bytes(store: Store, ids: Iterable[int] | None = None, include_pri
     return b"\xef\xbb\xbf" + export_csv(store, ids, include_private).encode("utf-8")
 
 
-def _notes_text(store: Store, candidate_id: int) -> str:
+def _notes_text(store: Store, candidate_id: int, job_id: int | None = None) -> str:
+    """Notes and the timeline as one cell, newest first. With job_id, only what was logged on that job (a Share file
+    for one job never carries a note about another client's job, or one logged with no job)."""
     out: list[str] = []
     size = 0
     mine = {*store.other_emails(candidate_id)}
     for t in store.timeline(candidate_id, limit=200):  # newest first
+        if job_id is not None and t.get("job_id") != job_id:
+            continue
         text = _export_note(t)
         if text is None:
             continue

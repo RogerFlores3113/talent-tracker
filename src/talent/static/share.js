@@ -74,9 +74,17 @@
       var nb = rows[r].querySelector("[data-notes]");
       if (nb) {
         nb.hidden = n === "none";
-        var la = nb.querySelector("[data-latest]"), al = nb.querySelector("[data-all]");
-        if (la) la.hidden = n !== "latest";
-        if (al) al.hidden = n !== "all";
+        // the note as the file will hold it: only the picked job's notes, contact details out unless asked
+        var variants = nb.querySelectorAll("[data-note]");
+        var key = hasJob ? job.value : "";
+        var have = false;
+        for (var v = 0; v < variants.length; v++) if (variants[v].getAttribute("data-job") === key) have = true;
+        if (!have) key = "";
+        for (var w = 0; w < variants.length; w++) {
+          var el = variants[w];
+          el.hidden = el.getAttribute("data-job") !== key || el.getAttribute("data-mode") !== n ||
+            (el.getAttribute("data-contact") === "full") !== full;
+        }
       }
     }
     var shown = [];
@@ -92,6 +100,9 @@
     if (countOut) countOut.textContent = pick.count + (pick.count !== total ? " of " + total : "") +
       (why.length ? " (left out: " + why.join(", ") + ")" : "");
     if (warn) warn.hidden = n === "none";
+    var anyJob = document.getElementById("notes-any-job"), oneJob = document.getElementById("notes-one-job");
+    if (anyJob) anyJob.hidden = n === "none" || hasJob;
+    if (oneJob) oneJob.hidden = n === "none" || !hasJob;
     if (rejected) rejected.hidden = !hasJob;
   }
   var live = document.getElementById("share-live");

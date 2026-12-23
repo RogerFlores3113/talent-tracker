@@ -37,7 +37,7 @@ def share(client, ids, **form):
 def test_share_form_warns_and_previews_each_note(store):
     job, ana, ben, cy = seed(store)
     html = local_client(store).get(f"/candidates/share?ids={ana['id']},{ben['id']}&notes=latest").text
-    assert "Notes can hold pay talk and private remarks. They go into the file as written." in html
+    assert "Notes can hold pay talk and private remarks. They go into the file as written, apart from what is taken out below." in html
     assert 'class="share-red"' in html
     assert "PRIVATE: wants 240k" in html and "Ben is calm and clear" in html
     cut = "PRIVATE: wants 240k, also interviewing at Stripe and a very long tail " + "x" * 80

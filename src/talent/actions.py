@@ -1319,7 +1319,8 @@ def _omitted(store: Store, job_id: int, omit_stages: list[str] | None) -> set[st
 def booked_hidden(store: Store, job_id: int, omit: set[str], groups: list[dict[str, Any]] | None = None,
                   now: datetime | None = None) -> dict[int, str]:
     """{candidate_id: stage} for people in a left-out stage who have an interview booked for this job. A status
-    update lists them anyway: a booked interview is never hidden from the client or hiring manager."""
+    update leaves them out like everyone else in that stage (the client never hears of someone the recruiter hasn't
+    put forward); this is for the recruiter's note only, so they can move them on if the client should hear."""
     if not omit:
         return {}
     groups = groups if groups is not None else store.pipeline_by_stage(job_id)
@@ -1332,17 +1333,14 @@ def booked_hidden(store: Store, job_id: int, omit: set[str], groups: list[dict[s
 
 def shown_numbers(store: Store, job_id: int, omit: set[str], groups: list[dict[str, Any]] | None = None,
                   now: datetime | None = None) -> dict[str, Any]:
-    """job_numbers for the people a status update shows: not the left-out stages, but people there with an
-    interview booked do count."""
+    """job_numbers for the people a status update shows: not the left-out stages (an interview booked there
+    doesn't count either: the update doesn't name them)."""
     groups = groups if groups is not None else store.pipeline_by_stage(job_id)
-    nums = job_numbers(store, job_id, omit, groups)
-    nums["active"] += len(booked_hidden(store, job_id, omit, groups, now))
-    return nums
+    return job_numbers(store, job_id, omit, groups)
 
 
 def status_numbers(store: Store, job_id: int, omit_stages: list[str] | None = None) -> dict[str, Any]:
-    """job_numbers for the people a status update shows (its left-out stages don't count, except people there
-    with an interview booked)."""
+    """job_numbers for the people a status update shows (its left-out stages don't count)."""
     return shown_numbers(store, job_id, _omitted(store, job_id, omit_stages))
 
 
@@ -1416,7 +1414,6 @@ def job_status_text(store: Store, job_id: int, now: datetime | None = None, *,
     job = store.get_job(job_id)
     groups = store.pipeline_by_stage(job_id)
     omit = _omitted(store, job_id, omit_stages)
-    booked = booked_hidden(store, job_id, omit, groups, now)
     nums = shown_numbers(store, job_id, omit, groups, now)
     head = job_label(job["title"], job.get("company"))
     if job.get("location"):
@@ -1436,9 +1433,8 @@ def job_status_text(store: Store, job_id: int, now: datetime | None = None, *,
     own = inhouse(store)
     for g in groups:
         total += len(g["candidates"])
-        # A left-out stage still lists the people in it who have an interview booked.
-        cands = ([a for a in g["candidates"] if a["candidate_id"] in booked] if _stage_key(g["name"]) in omit
-                 else g["candidates"])
+        # A left-out stage lists nobody, an interview booked or not (hidden_note tells the recruiter).
+        cands = [] if _stage_key(g["name"]) in omit else g["candidates"]
         if not cands:
             continue
         shown += len(cands)
@@ -1455,11 +1451,11 @@ def job_status_text(store: Store, job_id: int, now: datetime | None = None, *,
         lines.append("No one to share yet." if total else "No one in the pipeline yet.")
     changes = recent_changes(store, job_id, now, omit=omit)
     lines += ["", "Changes since last week:", *changes] if changes else ["", "Changes since last week: none."]
-    results = interview_result_lines(store, job_id, now, omit=omit, groups=groups, booked=booked)
+    results = interview_result_lines(store, job_id, now, omit=omit, groups=groups)
     if results:
         lines += ["", "Interview results:", *results]
     names = {a["candidate_id"]: a["candidate_name"] for g in groups if g["outcome"] == "open"
-             for a in g["candidates"] if _stage_key(g["name"]) not in omit or a["candidate_id"] in booked}
+             for a in g["candidates"] if _stage_key(g["name"]) not in omit}
     upcoming = sorted((ivs[0]["at"], cid, ivs) for cid, ivs in next_interview_days(store, job_id, now).items()
                       if cid in names)
     if upcoming:
@@ -1476,12 +1472,11 @@ def interview_result_lines(store: Store, job_id: int, now: datetime | None = Non
                            omit: set[str] | None = None, groups: list[dict[str, Any]] | None = None,
                            booked: dict[int, str] | None = None) -> list[str]:
     """The status update's Interview results: how this job's interviews went in the last `days` days, for people
-    the update shows (not in a left-out stage, unless an interview is booked)."""
+    the update shows (never anyone in a left-out stage, an interview booked or not). `booked` is no longer used."""
     groups = groups if groups is not None else store.pipeline_by_stage(job_id)
     stage = {a["candidate_id"]: g["name"] for g in groups for a in g["candidates"]}
     return [r["line"] for r in interview_results(store, job_id, now, days)
-            if r["candidate_id"] in stage and (not omit or _stage_key(stage[r["candidate_id"]]) not in omit
-                                               or r["candidate_id"] in (booked or {}))]
+            if r["candidate_id"] in stage and (not omit or _stage_key(stage[r["candidate_id"]]) not in omit)]
 
 
 def hidden_note(store: Store, job_id: int, omit_stages: list[str] | None = None) -> str:
@@ -1490,13 +1485,13 @@ def hidden_note(store: Store, job_id: int, omit_stages: list[str] | None = None)
     omit = _omitted(store, job_id, omit_stages)
     groups = store.pipeline_by_stage(job_id)
     booked = booked_hidden(store, job_id, omit, groups)
-    hidden = [f"{g['name']} ({n})" for g in groups if _stage_key(g["name"]) in omit
-              and (n := sum(1 for a in g["candidates"] if a["candidate_id"] not in booked))]
+    hidden = [f"{g['name']} ({n})" for g in groups if _stage_key(g["name"]) in omit and (n := len(g["candidates"]))]
     parts = ["Not shown: " + ", ".join(hidden)] if hidden else []
     if booked:
         names = {a["candidate_id"]: a["candidate_name"] for g in groups for a in g["candidates"]}
-        parts.append("listed though their stage is left out, since an interview is booked: "
-                     + _capped([f"{names[cid]} ({stage})" for cid, stage in booked.items()]))
+        parts.append("left out though an interview is booked: "
+                     + _capped([f"{names[cid]} ({stage})" for cid, stage in booked.items()])
+                     + ". Move them on if the client should hear of it")
     out = "; ".join(parts)
     return out[:1].upper() + out[1:]
 
@@ -1584,7 +1579,6 @@ def company_rollup(store: Store, company: str | None = None, omit_stages: list[s
         omit = _omitted(store, j["id"], omit_stages)
         groups = store.pipeline_by_stage(j["id"])
         nums = job_numbers(store, j["id"], omit, groups)
-        booked = booked_hidden(store, j["id"], omit, groups)
         r = rows.setdefault(company_key(co), {"company": co or None, "jobs": [], "active": 0, "hired": 0,
                                               "openings": 0, "filled": 0, "hired_all": 0, "_people": set(),
                                               "_hired": set()})
@@ -1592,7 +1586,6 @@ def company_rollup(store: Store, company: str | None = None, omit_stages: list[s
         for g in groups:  # people, not applications: one person in two of a client's jobs counts once
             if _stage_key(g["name"]) not in omit and g["outcome"] in ("open", "hired"):
                 r["_people" if g["outcome"] == "open" else "_hired"].update(a["candidate_id"] for a in g["candidates"])
-        r["_people"].update(booked)  # left out by stage, but an interview is booked
         r["active"] = len(r["_people"])
         r["hired"] = len(r["_hired"])
         r["openings"] += nums["openings"]

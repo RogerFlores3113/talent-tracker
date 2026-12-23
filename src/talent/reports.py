@@ -925,10 +925,11 @@ def report(store: Store, key: str, since: str | datetime | None = None, until: s
                 prev = hist[(a["candidate_id"], j["id"])][-2]
                 a = {**a, "stage": prev["body"], "stage_changed_at": prev["at"]}
             if hidden(j["id"], a["stage"]):
-                if a["candidate_id"] in booked.get(j["id"], {}):  # their interview is listed; told to the recruiter apart
+                # Left out by stage, an interview booked or not: the client never hears of someone the recruiter
+                # hasn't put forward. A booked interview is told to the recruiter apart (booked_hidden).
+                if a["candidate_id"] in booked.get(j["id"], {}):
                     booked_names[a["candidate_id"]] = a["candidate_name"]
-                else:
-                    not_shown[a["stage"]] = not_shown.get(a["stage"], 0) + 1
+                not_shown[a["stage"]] = not_shown.get(a["stage"], 0) + 1
                 continue
             g = group(j["id"], a["stage"])
             if j["status"] == "open" or j["id"] in held_open:
@@ -1003,25 +1004,31 @@ def report(store: Store, key: str, since: str | datetime | None = None, until: s
         m["by_ai"] = m["entry_id"] in ai_ids
     medians = {g: round(statistics.median(v), 1) for g, v in spans.items() if v}
     open_ids = {j["id"] for j in jobs if j["status"] == "open"}
-    # Everyone still in the running on an open job, whatever their stage: an interview booked while they sit in
-    # Sourced is still an interview with the client.
-    pairs = _in_play_pairs(store, sorted(open_ids))
+    # Every line of the update names only people it lists as in process (Where each person stands): nobody who is
+    # out (Client passed, Withdrawn), nobody whose AI move out waits for review, and nobody in a stage the update
+    # leaves out (Sourced, a recruiter-only stage), even with an interview booked. A hire is named as a hire.
+    listed = {(p["candidate_id"], p["job_id"]) for p in people if p["group"] in IN_PLAY}
+
+    def nameable(cid: int, jid: int) -> bool:
+        if (cid, jid) in listed:
+            return True
+        stage = current.get((cid, jid))
+        return bool(stage) and not hidden(jid, stage) and group(jid, stage) == "hired"
+
+    pairs = {k for k in listed if k[1] in open_ids}
     rows = [r for r in _upcoming(store, open_ids, pairs, INTERVIEW_DAYS, now) if (r["candidate_id"], r["job_id"]) in pairs]
     loop_of = {r["id"]: (i, len(g)) for i, g in enumerate(actions.group_loops(rows)) for r in g}
     upcoming = [{"interview_id": r["id"], "at": r["at"], "at_client": in_zone(r["at"], c.get("time_zone")),
                  "candidate_id": r["candidate_id"], "name": r["candidate_name"], "job": r.get("job_title"),
                  "summary": r.get("body"), "label": actions.interview_label(r),
                  "loop": loop_of[r["id"]][0], "loop_size": loop_of[r["id"]][1]} for r in rows]
-    shown_people = {(p["candidate_id"], p["job_id"]) for p in people} | {
-        (cid, jid) for jid, b in booked.items() for cid in b}
-    for j in jobs:  # a req closed in the period keeps its interview results, though nobody is in play on it now
-        if j["status"] == "closed" and in_range(j.get("updated_at") or ""):
-            shown_people |= {(a["candidate_id"], j["id"]) for a in store.pipeline(j["id"])
-                             if not hidden(j["id"], a["stage"])}
     results = [{"candidate_id": r["candidate_id"], "name": r["name"], "job_id": r["job_id"], "job": r["job_title"],
                 "verdict": r["verdict"], "line": r["line"], "at": r["outcome_at"]}
                for jid in ids for r in actions.interview_results(store, jid, now, max(1, (now - to_dt(start)).days + 1))
-               if (r["candidate_id"], jid) in shown_people and in_range(r["outcome_at"])]
+               if nameable(r["candidate_id"], jid) and in_range(r["outcome_at"])]
+    # Moves name people too ("Emi Sato to Submitted"): only people the update lists, or a hire. Moves out are
+    # counted ("Out: 2"), never named, so they stay in for the count.
+    moves = [m for m in moves if m["group"] == "out" or nameable(m["candidate_id"], m["job_id"])]
     still_hidden = [{"candidate_id": cid, "name": booked_names.get(cid, ""), "stage": stage, "job": by_id[jid]["title"]}
                     for jid, b in booked.items() for cid, stage in b.items()]
     open_jobs = [j for j in jobs if j["status"] == "open"]
@@ -1257,7 +1264,7 @@ def seats_text(rep: dict[str, Any]) -> str:
 
 def recruiter_notes(rep: dict[str, Any]) -> list[str]:
     """What the recruiter should know and the client shouldn't read: moves the AI app made that they haven't
-    reviewed, who the update leaves out, people listed though their stage is left out, and jobs with more hires
+    reviewed, who the update leaves out (and who of them has an interview booked), and jobs with more hires
     than openings. Never part of the paste text."""
     notes = []
     if rep.get("held"):
@@ -1268,8 +1275,9 @@ def recruiter_notes(rep: dict[str, Any]) -> list[str]:
     if rep["not_shown"]:
         notes.append("Not shown: " + ", ".join(f"{s} ({n})" for s, n in rep["not_shown"].items()))
     if rep.get("booked_hidden"):
-        notes.append("In Upcoming interviews though their stage is left out, since an interview is booked: " + ", ".join(
-            f"{b['name']} ({b['stage']}, {b['job']})" for b in rep["booked_hidden"]))
+        notes.append("Left out though an interview is booked, since their stage is one the update leaves out: "
+                     + ", ".join(f"{b['name']} ({b['stage']}, {b['job']})" for b in rep["booked_hidden"])
+                     + ". Move them on if the client should hear of it")
     for o in rep.get("overfilled") or []:
         notes.append(f"{o['title']} has {o['hired']} {rep.get('hire_word', 'hired')} for "
                      f"{_plural(o['openings'], 'opening')} (over by {o['over']}). Check those hires before you send this")

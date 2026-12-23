@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import quote
 
-from . import actions, reports, xlsx_export
+from . import actions, private_tags, reports, xlsx_export
 from .store import NotFound, Store, now_iso, stage_outcome, to_dt
 
 DAYS_KEY = "chase_days"
@@ -457,8 +457,11 @@ def writeup(store: Store, candidate_id: int, job_id: int, why_fit: str | None = 
     notes = list(dict.fromkeys(n for n in (screen_note(x) for x in notes) if n))[:WRITEUP_NOTES]
     if not include_notes:
         notes = []
-    elif not include_contact:  # like About and work history: a phone or email typed in a note is taken out
-        notes = [t for t in (xlsx_export.strip_contact(n)[0].strip() for n in notes) if t]
+    else:  # a private tag name typed in a note never goes out (Settings: never in shares, exports, write-ups)
+        names = private_tags.private_names(store)
+        notes = [private_tags.scrub_note(store, n, names) for n in notes]
+        if not include_contact:  # like About and work history: a phone or email typed in a note is taken out
+            notes = [t for t in (xlsx_export.strip_contact(n)[0].strip() for n in notes) if t]
     about_text = cand.get("about") or ""
     if not include_contact:
         about_text = xlsx_export.strip_contact(about_text)[0]

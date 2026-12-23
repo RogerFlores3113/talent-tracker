@@ -87,14 +87,26 @@ def redact_filter(store: Store, label: str, value: str) -> str:
     return "".join(out)
 
 
-def redact_text(store: Store, text: str, names: set[str] | None = None) -> str:
+def redact_text(store: Store, text: str, names: set[str] | None = None, words: str = PRIVATE_WORDS) -> str:
     """Free text (a typed query, a sentence) with every private tag name in it, as a whole word in any case,
-    replaced by "a private tag"."""
+    replaced by "a private tag" (or `words`)."""
     names = private_names(store) if names is None else names
     out = str(text or "")
     for n in sorted(names, key=len, reverse=True):  # the longest first, so "sourced-nov-2" is not half replaced
-        out = re.sub(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])", PRIVATE_WORDS, out, flags=re.I)
+        out = re.sub(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])", lambda _m: words, out, flags=re.I)
     return out
+
+
+NOTE_WORDS = "(private tag removed)"
+
+
+def scrub_note(store: Store, text: str, names: set[str] | None = None) -> str:
+    """A note as it may go into something shared (a write-up, a Share file, a CSV that may be sent on): every
+    private tag name written in it, as a whole word in any case, becomes "(private tag removed)", like the
+    "(phone removed)" of a contact detail. The note's other words stay as written."""
+    if not text:
+        return text or ""
+    return redact_text(store, text, names, NOTE_WORDS)
 
 
 def describe_for_ai(store: Store, params: dict[str, Any]) -> str:

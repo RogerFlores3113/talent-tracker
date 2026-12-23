@@ -153,7 +153,8 @@ def seed(store):
     cy = store.add_candidate(name="Cy =HYPERLINK(\"http://evil\")", tags=["rust"])
     store.add_to_pipeline(ana["id"], job["id"], "Interview")
     store.add_to_pipeline(ben["id"], other["id"], "Sourced")
-    store.log(ana["id"], "note", "Private: asks too much money")
+    # on the job: a file for one job carries only that job's notes (cycle 21)
+    store.log(ana["id"], "note", "Private: asks too much money", job_id=job["id"])
     return job, ana, ben, cy
 
 
