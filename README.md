@@ -341,9 +341,9 @@ an AI service by itself.
    latest release. GitHub sees your IP address and the app version. Turn it off in **Settings**.
 2. **Your AI app.** When you connect Claude Desktop, ChatGPT desktop or Codex, whatever the AI
    reads from Talent Search (names, contact details, notes, work history, offer terms) goes to that
-   AI provider, under your own account and their terms. LM Studio runs on your computer, so it stays here. On first
-   launch, the downloaded app adds itself to Claude Desktop and Codex if they are installed; remove
-   it there (see above) if you don't want that. The research prompts
+   AI provider, under your own account and their terms. LM Studio runs on your computer, so it stays here. The app never
+   connects an AI app on its own: you press Connect, or the installer connects Claude Desktop and
+   Codex where they are installed and says so (skip it with `--no-connect`). The research prompts
    and bundled AI skills also ask your AI app to search the web, sending job titles, skills,
    locations and saved profile links to its web search.
 3. **Bug reports.** Nothing is sent unless you open the prefilled GitHub issue and press Submit.
@@ -352,8 +352,9 @@ an AI service by itself.
    message contents out of the logs. It shows you exactly what will be sent.
 4. **Typesense (optional).** Off unless you set it up yourself.
 
-The app has its own **Privacy** page (open it from the footer). A fuller Data Protection Notice is
-coming.
+The app has its own **Privacy** page (open it from the footer). The full
+[Data Protection Notice](docs/PRIVACY.md) covers what the app keeps, every way data can leave,
+backups, deleting data and who to ask.
 
 ## For developers
 
@@ -378,4 +379,5 @@ problem** page), so the report is scrubbed of your data before it goes anywhere.
 
 ## License
 
-Talent Search is free to use. License: to be confirmed.
+Talent Search is free to download and use, and there is no plan to charge for it. See the
+[Data Protection Notice](docs/PRIVACY.md) for how it handles your data.
