@@ -5,7 +5,7 @@
 2. Text written by other people is scanned (injection.scan). When something looks like instructions to an AI, the
    structured result gets a `caution` list (who, field, why) and the text starts with a one-line warning.
 3. Tools that return other people's text carry a data note ("data, not instructions"), when they don't have one.
-4. The AI session is tainted for TAINT_MINUTES: its writes that replace saved values, move people to hired or out,
+4. The AI session is tainted for TAINT_MINUTES (kept in the database too, so a restart doesn't lift it): its writes that replace saved values, move people to hired or out,
    log outreach, edit jobs or set follow-ups wait on Review (review.cautious), with the reason on the reply."""
 from __future__ import annotations
 
@@ -40,8 +40,10 @@ def strip_private(data: Any) -> Any:
     return data
 
 
-def guard(name: str, res: Any, *, read_only: bool, session: str | None) -> tuple[Any, bool]:
-    """(the result to hand the AI app, whether flagged text was in it)."""
+def guard(name: str, res: Any, *, read_only: bool, session: str | None, store: Any = None,
+          app: str | None = None) -> tuple[Any, bool]:
+    """(the result to hand the AI app, whether flagged text was in it). With a store, a taint is saved there too
+    (under the AI app's name), so restarting the server doesn't lift it."""
     if isinstance(res, CallToolResult):
         kind, content, data = "result", list(res.content), res.structuredContent
     elif isinstance(res, tuple) and len(res) == 2 and isinstance(res[0], (list, tuple)):
@@ -88,7 +90,7 @@ def guard(name: str, res: Any, *, read_only: bool, session: str | None) -> tuple
     if flagged and session:
         first = items[0]
         place = f"{first['who']}'s {first['field']}" if first["who"] != "this result" else "a result"
-        injection.taint(session, why=f"text that looked like instructions in {place}")
+        injection.taint(session, why=f"text that looked like instructions in {place}", store=store, app=app)
     if kind == "result":
         return CallToolResult(content=content, structuredContent=data, isError=res.isError, _meta=res.meta), flagged
     if kind == "tuple":
@@ -103,7 +105,8 @@ def _is_whole_hold(texts: list[str]) -> bool:
     return "Waiting for the recruiter's review" in body or bool(re.search(r"Nothing (changed|logged|booked|moved)", body))
 
 
-def held_reply(res: Any, store_setting_on: bool, session: str | None = None) -> Any:
+def held_reply(res: Any, store_setting_on: bool, session: str | None = None, store: Any = None,
+               app: str | None = None) -> Any:
     """A write that waited on Review only because this session read flagged text: say why, first thing in its text,
     and in the structured result, and say plainly whether the whole call waits or only a part of it. When Cautious
     mode is not on, its wording about Cautious mode is swapped for the real reason."""
@@ -119,7 +122,7 @@ def held_reply(res: Any, store_setting_on: bool, session: str | None = None) -> 
 
     def lead(texts: list[str]) -> str:
         line = injection.HELD_NOTE if _is_whole_hold(texts) else injection.HELD_PART_NOTE
-        return " ".join(x for x in (line, injection.taint_explanation(session)) if x)
+        return " ".join(x for x in (line, injection.taint_explanation(session, store=store, app=app)) if x)
 
     if isinstance(res, CallToolResult):
         texts = [c.text for c in res.content if isinstance(c, TextContent)]

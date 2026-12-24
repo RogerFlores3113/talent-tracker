@@ -30,7 +30,7 @@
      personLink(name, url, id)   a name that opens that person's card inside the view (and links to the app)
      openPerson(id, appUrl, returnTo)   shows a person's card in place of the view, with a Back button
      openCard(cls, url, ...kids)        a clickable block (legacy); candidate urls open the card in the view
-   Helpers: el(tag, attrs, ...kids), marked("a **b**"), safeUrl, copyText(text, nodeToSelect), appOrigin(url), hostLabel(url), onKeys(node, map)
+   Helpers: el(tag, attrs, ...kids), marked("a **b**"), safeUrl (http/https only, checked when shown), mailHref/telHref/mailEl/telEl (plain addresses and numbers only), copyText(text, nodeToSelect), appOrigin(url), hostLabel(url), onKeys(node, map)
 */
 const V=__VERSION__;let nid=1;const pend={};let HOST={},CTX={},META={},ARGS=null,TOOL=null,DATA=null,FAILED={};
 let OAI=false,GOT=false,INIT=false,HOSTCTX=false,OAI_SHOWN="";  // see the window.openai fallback below
@@ -85,7 +85,17 @@ function fullscreenButton(){if(!canFullscreen())return null;
 function fsLabel(b){const s=isFull()?"Exit full screen":"Full screen";b.setAttribute("aria-label",s);b.title=s;b.setAttribute("aria-pressed",isFull()?"true":"false")}
 
 /* ---- links, with a way out when the chat app won't open them */
-function safeUrl(u){try{const x=new URL(String(u||""));return /^https?:$/.test(x.protocol)?x:null}catch(e){return null}}
+function safeUrl(u){const t=u==null?"":String(u).trim();if(!t||/[\s\x00-\x1f\x7f<>"'`\\]/.test(t))return null;
+ try{const x=new URL(t);return /^https?:$/.test(x.protocol)&&x.hostname?x:null}catch(e){return null}}
+/* mailHref / telHref: a saved email or phone becomes a link only when it is one plain address (one @, no ?, &, %,
+   spaces, commas, angle brackets or new lines) or a plain number (digits, spaces, + - ( ) .). Else null: show text. */
+function mailHref(v){const a=typeof v==="string"?v.trim():"";
+ return a&&a.length<=254&&/^[^@\s?&%,;<>()\[\]"'`\\\/:]+@[^@\s?&%,;<>()\[\]"'`\\\/:]+$/.test(a)&&!/[\x00-\x1f\x7f]/.test(a)?"mailto:"+a:null}
+function telHref(v){const p=v==null?"":String(v).trim();if(!p||p.length>40||!/^[0-9 +\-().]+$/.test(p))return null;
+ const d=p.replace(/\D/g,"");return d?"tel:"+(p[0]==="+"?"+":"")+d:null}
+/* a saved email or phone as a link when it is plain, else as text */
+function mailEl(v,aria,cls){const h=mailHref(v);return h?el("a",{class:cls||null,href:h,"aria-label":aria||null},v):el("span",{class:cls||null},String(v))}
+function telEl(v,aria){const h=telHref(v);return h?el("a",{href:h,"aria-label":aria||null},String(v)):el("span",{},String(v))}
 function appOrigin(u){const x=safeUrl(u);return x?x.origin:""}
 function isLocal(x){return /^(127\.0\.0\.1|localhost|\[::1\])$/.test(x.hostname)}
 const LINK_LABELS=__LINK_LABELS__;
@@ -125,7 +135,7 @@ function openLink(url,label){const x=safeUrl(url);if(!x)return Promise.resolve(f
  if(HOST&&HOST.openLinks===undefined&&Object.keys(HOST).length&&!("openLinks"in HOST)){showLinkNote(x.href,label,local);return Promise.resolve(false)}
  return req("ui/open-link",{url:x.href}).then(r=>{if(r&&r.isError){showLinkNote(x.href,label,local);return false}return true})}
 const openApp=openLink;
-function linkBtn(url,text,aria,cls){return el("button",{class:cls||"link",type:"button","aria-label":aria||null,onclick:()=>openLink(url,text)},text)}
+function linkBtn(url,text,aria,cls){if(!safeUrl(url))return el("span",{class:cls||null},text);return el("button",{class:cls||"link",type:"button","aria-label":aria||null,onclick:()=>openLink(url,text)},text)}
 function appLink(url,label){return url?el("button",{class:"link small",type:"button",onclick:()=>openLink(url,label||"Talent Search")},label||"Open in Talent Search"):null}
 /* Export xlsx for these people (shared by the People table and the Compare view): export_candidates_xlsx makes a file in
    Downloads (no email, phone or notes) or, when you have to choose, gives the Share page link. Text only, no HTML. */
@@ -144,7 +154,7 @@ function exportIds(ids,btn,out,notLoaded,kind){
     el("button",{class:"link small",type:"button",onclick:()=>copyText(d.path,out,cs,"Path copied.")},"Copy path")," ",cs," ",appLink(d.share_url,"Open in Talent Search"))}
   else out.replaceChildren("No file made yet. Pick what goes in on the Share page. ",appLink(d.share_url,"Open the Share page"));
   announce(out.textContent)},()=>{btn.disabled=false;out.textContent="Couldn't make the file."})}
-function profileLink(u,fallback,who){const x=safeUrl(u);if(!x)return null;const li=/(^|\.)linkedin\.com$/i.test(x.hostname);
+function profileLink(u,fallback,who){const x=safeUrl(u);if(!x)return u?el("span",{class:"small muted"},String(u)):null;const li=/(^|\.)linkedin\.com$/i.test(x.hostname);
  const text=li?"LinkedIn":(fallback||"Profile");
  return linkBtn(x.href,text,who?(li?"LinkedIn profile of "+who:text+" of "+who):null)}
 
@@ -214,7 +224,7 @@ function linksRow(c,primary){
  const nm=c.name||"them";
  if(c.app_url&&primary!==false)row.append(el("button",{class:"btn",type:"button","aria-label":"Open "+nm+" in Talent Search",onclick:()=>openLink(c.app_url,"the profile")},"Open profile"));
  const seen=new Set();
- const add=(u,text,aria)=>{const x=safeUrl(u);if(!x||seen.has(x.href))return;seen.add(x.href);row.append(el("button",{class:"btn",type:"button","aria-label":aria,onclick:()=>openLink(x.href,text)},text))};
+ const add=(u,text,aria)=>{const x=safeUrl(u);if(!x){if(u&&!seen.has(String(u))){seen.add(String(u));row.append(el("span",{class:"small muted"},String(u)))}return}if(seen.has(x.href))return;seen.add(x.href);row.append(el("button",{class:"btn",type:"button","aria-label":aria,onclick:()=>openLink(x.href,text)},text))};
  if(c.linkedin_url)add(c.linkedin_url,"LinkedIn","LinkedIn profile of "+nm);
  if(c.website)add(c.website,"Website","Website of "+nm);
  for(const x of c.links||[]){const u=typeof x==="string"?x:(x&&x.url);const l=(x&&x.label)||hostLabel(u);add(u,l,l+" of "+nm)}
@@ -222,9 +232,9 @@ function linksRow(c,primary){
 /* email (mailto and Copy), phone, for a saved person or prospect */
 function contactRow(c){const nm=c.name||"them";const box=el("div",{class:"contact"});
  if(c.email){const st=el("span",{class:"small muted",role:"status"});
-  box.append(el("a",{href:"mailto:"+c.email,"aria-label":"Email "+nm},c.email),
+  box.append(mailEl(c.email,"Email "+nm),
    el("button",{class:"btn",type:"button","aria-label":"Copy the email of "+nm,onclick:ev=>copyText(c.email,ev.currentTarget,st,"Copied.")},"Copy"),st)}
- if(c.phone)box.append(el("a",{href:"tel:"+String(c.phone).replace(/[^\d+]/g,""),"aria-label":"Call "+nm},c.phone));
+ if(c.phone)box.append(telEl(c.phone,"Call "+nm));
  return box.childNodes.length?box:null}
 function stageOf(c){const j=(c.jobs||[])[0];return j||null}
 function stageText(j){return j?(j.stage+(j.job?", "+j.job:"")):""}
@@ -267,8 +277,8 @@ function personCard(c,o){o=o||{};const lvl=o.headingLevel||2;const nm=c.name||"C
  if(c.match||c.reason)card.append(el("div",{class:"why"},c.reason?el("div",{class:"muted"},c.reason):null,c.match?el("div",{},el("span",{class:"m"},"Matched: "),marked(c.match,o.hl)):null));
  const facts=el("dl",{class:"facts2"});
  const fact=(k,v)=>{if(v==null||v==="")return;facts.append(el("dt",{},k),el("dd",{},v))};
- fact("Email",c.email?el("a",{href:"mailto:"+c.email,"aria-label":"Email "+nm},c.email):null);
- fact("Phone",c.phone?el("a",{href:"tel:"+String(c.phone).replace(/[^\d+]/g,""),"aria-label":"Call "+nm},c.phone):null);
+ fact("Email",c.email?mailEl(c.email,"Email "+nm):null);
+ fact("Phone",c.phone?telEl(c.phone,"Call "+nm):null);
  fact("Contacted",c.last_contacted_at?dateEl(c.last_contacted_at):(o.partial?null:"never"));
  fact("Source",c.source);
  fact("Next interview",c.next_interview?el("time",{datetime:c.next_interview},when(c.next_interview)):null);
@@ -625,7 +635,7 @@ function peopleTable(rows,st,h){
    const titleCell=el("td",{class:"k-title","data-label":p.current_title?"Title":null,title:p.current_title||null},picksOn?pickTitleBtn(p):(p.current_title||""));
    const mt=el("td",{class:"match k-match","data-label":plainMatch(p)?(h.matchLabel||"Match"):null,title:plainMatch(p)||null},el("div",{class:"clamp"},p.match?marked(p.match,st):(p.reason||"")));
    const em=el("td",{class:"k-email","data-label":hasEmail(p)?"Email":null},hasEmail(p)?el("span",{class:"chk",title:p.email||"Has an email","aria-label":"Has an email"},"✓"):null,
-    p.email?el("a",{class:"addr",href:"mailto:"+p.email,"aria-label":"Email "+p.name},p.email):null);
+    p.email?mailEl(p.email,"Email "+p.name,"addr"):null);
    const li=el("td",{class:"k-linkedin","data-label":p.linkedin_url?"LinkedIn":null},p.linkedin_url&&safeUrl(p.linkedin_url)?linkBtn(p.linkedin_url,"LinkedIn","LinkedIn profile of "+p.name):null);
    const edge=hlEdge(p,hl);
    tbody.append(el("tr",{class:edge?"hlrow":null,"data-edge":edge},el("td",{class:"pickcell"},pick),el("th",{scope:"row",class:"k-name"},open),

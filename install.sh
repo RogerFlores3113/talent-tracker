@@ -3,27 +3,61 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/RogerFlores3113/talent-tracker/main/install.sh | sh
 #
-# Options:  --no-open   install but do not open the app
+# It installs the app, then connects Claude Desktop and Codex where they are installed and don't have Talent
+# Search yet (it says which), unless --no-connect. The app itself never connects anything on its own.
+#
+# Options:  --no-open        install but do not open the app
+#           --no-connect     do not connect Claude Desktop or Codex (connect later with the app's Connect button)
+#           --version TAG    install this release (like v0.2.1) instead of the latest one
+# Options through the one-liner:  curl -fsSL .../install.sh | sh -s -- --no-connect
+# The same by environment:  TALENT_VERSION=<tag>  TALENT_NO_CONNECT=1
 # Testing:  TALENT_INSTALL_FROM=<folder or base URL holding the release files>
 #           TALENT_INSTALL_DIR=<folder to install into>
 set -eu
 
-BASE_URL="https://github.com/RogerFlores3113/talent-tracker/releases/latest/download"
+REPO_URL="https://github.com/RogerFlores3113/talent-tracker"
 OPEN_APP=1
+CONNECT=1
 UPGRADE=0
-for arg in "$@"; do
-  case "$arg" in
+VERSION="${TALENT_VERSION:-}"
+case "${TALENT_NO_CONNECT:-}" in
+  1|yes|true) CONNECT=0 ;;
+esac
+while [ "$#" -gt 0 ]; do
+  case "$1" in
     --no-open) OPEN_APP=0 ;;
+    --no-connect) CONNECT=0 ;;
+    --version)
+      [ "$#" -ge 2 ] || { echo "--version needs a release tag, like v0.2.1" >&2; exit 2; }
+      VERSION="$2"
+      shift
+      ;;
+    --version=*) VERSION="${1#--version=}" ;;
     -h|--help)
-      echo "Usage: install.sh [--no-open]"
+      echo "Usage: install.sh [--no-open] [--no-connect] [--version TAG]"
       exit 0
       ;;
     *)
-      echo "Unknown option: $arg" >&2
+      echo "Unknown option: $1" >&2
       exit 2
       ;;
   esac
+  shift
 done
+
+if [ -n "$VERSION" ]; then
+  # Only a version tag: digits and dots, with or without a leading v.
+  case "$VERSION" in
+    v[0-9]*|[0-9]*) ;;
+    *) echo "Not a release tag: $VERSION (expected something like v0.2.1)" >&2; exit 2 ;;
+  esac
+  case "${VERSION#v}" in
+    *[!0-9.]*|*..*|.*|*.) echo "Not a release tag: $VERSION (expected something like v0.2.1)" >&2; exit 2 ;;
+  esac
+  BASE_URL="$REPO_URL/releases/download/$VERSION"
+else
+  BASE_URL="$REPO_URL/releases/latest/download"
+fi
 
 say() { printf '%s\n' "$*"; }
 fail() {
@@ -72,7 +106,30 @@ fetch() { # fetch <name> <dest>
   esac
 }
 
-say "Installing Talent Search..."
+if [ -n "$VERSION" ]; then
+  say "Installing Talent Search $VERSION..."
+else
+  say "Installing Talent Search..."
+fi
+
+CONNECTED=0
+connect_apps() { # connect_apps <installed executable>: connect Claude Desktop and Codex, unless --no-connect
+  if [ "$CONNECT" != "1" ]; then
+    say "Did not connect any AI app (--no-connect). Press Connect in Talent Search when you want to."
+    return 0
+  fi
+  say "Connecting the AI apps found on this computer (Claude Desktop, Codex). Run with --no-connect to skip this."
+  CONNECT_OUT="$("$1" connect-found 2>/dev/null)" || CONNECT_OUT=""
+  if [ -n "$CONNECT_OUT" ]; then
+    printf '%s\n' "$CONNECT_OUT"
+  else
+    say "Could not connect any AI app from here. Press Connect in Talent Search instead."
+  fi
+  case "$CONNECT_OUT" in
+    *"Connected: "*) CONNECTED=1 ;;
+  esac
+}
+
 say "Downloading $ASSET"
 fetch "$ASSET" "$WORK/$ASSET" || fail "Could not download $ASSET. Check your internet connection and try again."
 fetch "SHA256SUMS.txt" "$WORK/SHA256SUMS.txt" || fail "Could not download SHA256SUMS.txt, so the download cannot be checked. Check your internet connection and try again."
@@ -135,6 +192,7 @@ if [ "$OS" = "Darwin" ]; then
   ditto "$WORK/unpacked/Talent Search.app" "$APP" || fail "Could not copy the app into $TARGET_DIR."
   chmod +x "$APP/Contents/MacOS/"* 2>/dev/null || true
   say "Installed to $APP"
+  connect_apps "$APP/Contents/MacOS/Talent Search"
 
   if [ "$OPEN_APP" = "1" ]; then
     say "Opening Talent Search"
@@ -193,6 +251,7 @@ DESKTOP
     fi
     say "Added a Talent Search entry to your applications menu, and the command talent-search"
   fi
+  connect_apps "$EXE"
 
   if [ "$OPEN_APP" = "1" ]; then
     say "Opening Talent Search"
@@ -212,13 +271,15 @@ fi
 if [ "$OPEN_APP" = "1" ]; then
   say "Talent Search should now be open in your web browser."
 fi
-if [ "$UPGRADE" = "1" ] && [ -f "$CLAUDE_CFG" ] && grep -q "talent-search" "$CLAUDE_CFG" 2>/dev/null; then
+if [ "$CONNECTED" = "1" ]; then
+  say "Its skills come with the connection. To check it, press Test connection on Talent Search's Connect page."
+elif [ "$UPGRADE" = "1" ] && [ -f "$CLAUDE_CFG" ] && grep -q "talent-search" "$CLAUDE_CFG" 2>/dev/null; then
   say "Already connected. Restart Claude Desktop to use the new version."
 elif [ "$OPEN_APP" = "1" ]; then
   say "Next: press \"Connect Claude\". Its skills come with the connection."
 else
   say "Next: open Talent Search, then press \"Connect Claude\". Its skills come with the connection."
 fi
-if [ "$OS" = "Darwin" ]; then
+if [ "$OS" = "Darwin" ] && [ "$CONNECTED" != "1" ]; then
   say "Connect Claude quits and reopens Claude Desktop, so save anything you are typing there first."
 fi

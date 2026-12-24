@@ -29,6 +29,7 @@ from urllib.parse import unquote, urlsplit
 
 from . import picks as _picks
 from . import places
+from . import limits
 from .links import clean_links, link_key, merge_links, stored_links
 from .searchquery import fts_token, sym_text, tokens as _search_tokens, unsym_text
 
@@ -88,6 +89,36 @@ def stage_outcome(name: str) -> str:
             or (words[-1] in ("passed", "pass") and words[0] in _PASSED_BY))):
         return "lost"
     return "open"
+
+
+def _merge_stage_wins(stages: dict[str, dict[str, Any]], theirs: dict[str, Any], ours: dict[str, Any]) -> bool:
+    """Two profiles being merged sit in different stages of the same job: should theirs replace ours?
+    Hired beats anything. Otherwise a stage still in play beats Rejected or Withdrawn, and of two in play the
+    further one wins. Only when both have ended (two exits, or two hires) does the later-dated one win (ours on a tie)."""
+    def outcome(a: dict[str, Any]) -> str:
+        s = stages.get(a["stage"].lower())
+        return s["outcome"] if s else stage_outcome(a["stage"])
+
+    def position(a: dict[str, Any]) -> int:
+        s = stages.get(a["stage"].lower())
+        return s["position"] if s else -1
+
+    t, o = outcome(theirs), outcome(ours)
+    if t != o and "hired" in (t, o):
+        return t == "hired"
+    if t == "open" and o == "open":
+        return position(theirs) > position(ours)
+    if t == "open" or o == "open":
+        return t == "open"
+    return (theirs.get("stage_changed_at") or "") > (ours.get("stage_changed_at") or "")
+
+
+def merge_stage_text(notes: list[dict[str, str]], limit: int = 5) -> str:
+    """'In Backend Engineer, kept Hired and dropped Rejected (the two profiles were in different stages).'"""
+    bits = [f"in {n['job']}, kept {n['kept']} and dropped {n['dropped']}" for n in notes[:limit]]
+    more = f"; and {len(notes) - limit} more job{'' if len(notes) - limit == 1 else 's'}" if len(notes) > limit else ""
+    text = "; ".join(bits) + more
+    return text[0].upper() + text[1:] + " (the two profiles were in different stages)."
 
 
 def normalize_outcome(value: str | None) -> str | None:
@@ -837,6 +868,17 @@ _MIGRATIONS: tuple[Any, ...] = (
         PRIMARY KEY (candidate_id, tag)
     );
     CREATE INDEX candidate_private_tags_tag_idx ON candidate_private_tags(tag);
+    """,
+    # c20-b: the hold on an AI session that read text that looked like instructions (injection.taint) lives here too,
+    # so quitting and restarting the AI app's Talent Search server doesn't clear it. `until` is seconds since the epoch.
+    """
+    CREATE TABLE IF NOT EXISTS ai_taint (
+        session TEXT PRIMARY KEY,
+        app     TEXT,
+        until   REAL NOT NULL,
+        why     TEXT
+    );
+    CREATE INDEX IF NOT EXISTS ai_taint_app_idx ON ai_taint(app, until);
     """,
 )
 # Kinds of AI action and how each is listed on Changes.
@@ -2040,6 +2082,7 @@ DEFAULT_SETTINGS: dict[str, str] = {
     # Update check (updates.py): "0" turns it off. The newest version GitHub named, when, and the one Not now hid.
     "update_check": "1",
     "update_latest": "",
+    "update_latest_tag": "",  # that release's tag name as GitHub gave it: Update now installs from it
     "update_checked_at": "",
     "update_dismissed": "",
 }
@@ -2427,6 +2470,11 @@ class Store:
             marks = dict(self._conn.execute("SELECT key, value FROM settings WHERE key IN (?, ?)",
                                             tuple(ID_MARKS.values())).fetchall())
             tops = {t: self._conn.execute(f"SELECT coalesce(max(id), 0) FROM {t}").fetchone()[0] for t in ID_MARKS}
+            # holds on AI sessions that read text that looked like instructions stay on across a restore
+            try:
+                taints = [tuple(r) for r in self._conn.execute("SELECT session, app, until, why FROM ai_taint")]
+            except sqlite3.OperationalError:  # a database from before the table (it is added on open)
+                taints = []
             src = sqlite3.connect(uri, uri=True)
             try:
                 src.backup(self._conn)
@@ -2435,6 +2483,11 @@ class Store:
             self._conn.close()
             self._open()
             with self._conn:
+                if taints:
+                    self._conn.executemany(
+                        "INSERT INTO ai_taint(session, app, until, why) VALUES (?, ?, ?, ?) ON CONFLICT(session) DO"
+                        " UPDATE SET until = max(ai_taint.until, excluded.until), app = excluded.app,"
+                        " why = excluded.why", taints)
                 for table, key in ID_MARKS.items():
                     mark = str(marks.get(key) or "0")
                     keep = max(int(mark) if mark.isdigit() else 0, int(tops[table]))
@@ -2475,6 +2528,33 @@ class Store:
                 [(k, str(v)) for k, v in values.items()],
             )
         return self.settings()
+
+    # ------------------------------------------------------------ AI session taint
+    def taint_get(self, session: str) -> dict[str, Any] | None:
+        """The saved hold on this AI session ({session, app, until, why}), or None. See injection.taint."""
+        return self._row("SELECT session, app, until, why FROM ai_taint WHERE session = ?", (session,))
+
+    def taint_put(self, session: str, app: str | None, until: float, why: str | None) -> None:
+        """Save (or lengthen) the hold on an AI session. A later `until` wins; a new `why` replaces the old one."""
+        with self._write():
+            self._conn.execute(
+                "INSERT INTO ai_taint(session, app, until, why) VALUES (?, ?, ?, ?) ON CONFLICT(session) DO UPDATE SET"
+                " until = max(ai_taint.until, excluded.until), app = coalesce(excluded.app, ai_taint.app),"
+                " why = coalesce(excluded.why, ai_taint.why)", (session, app, float(until), why))
+
+    def taint_drop(self, session: str) -> None:
+        with self._write():
+            self._conn.execute("DELETE FROM ai_taint WHERE session = ?", (session,))
+
+    def taint_live_for_app(self, app: str, now: float, exclude: str = "") -> dict[str, Any] | None:
+        """The hold that runs longest among other sessions of the AI app with this name that is still on at `now`."""
+        return self._row("SELECT session, app, until, why FROM ai_taint WHERE app = ? AND until > ? AND session <> ?"
+                         " ORDER BY until DESC LIMIT 1", (app, float(now), exclude))
+
+    def taint_prune(self, now: float) -> None:
+        """Forget holds that ran out."""
+        with self._write():
+            self._conn.execute("DELETE FROM ai_taint WHERE until <= ?", (float(now),))
 
     # ------------------------------------------------------------- candidates
     @staticmethod
@@ -3940,6 +4020,7 @@ class Store:
                                        (keep_id, other_id)).rowcount
             self._conn.execute("UPDATE suggestions SET candidate_id = ? WHERE candidate_id = ?", (keep_id, other_id))
             jobs: list[str] = []
+            stage_notes: list[dict[str, str]] = []  # same job, different stages: which one was kept
             for app in self._rows("SELECT a.*, j.title FROM applications a JOIN jobs j ON j.id = a.job_id"
                                   " WHERE a.candidate_id = ?", (other_id,)):
                 ours = self._row("SELECT * FROM applications WHERE candidate_id = ? AND job_id = ?",
@@ -3948,8 +4029,13 @@ class Store:
                 if ours is None:
                     self._conn.execute("UPDATE applications SET candidate_id = ? WHERE id = ?", (keep_id, app["id"]))
                     continue
-                pos = {s["name"].lower(): s["position"] for s in self.job_stages(app["job_id"])}
-                if pos.get(app["stage"].lower(), -1) > pos.get(ours["stage"].lower(), -1):
+                if app["stage"].lower() == ours["stage"].lower():
+                    continue
+                stages = {s["name"].lower(): s for s in self.job_stages(app["job_id"])}
+                theirs_win = _merge_stage_wins(stages, app, ours)
+                kept, lost = (app, ours) if theirs_win else (ours, app)
+                stage_notes.append({"job": app["title"], "kept": kept["stage"], "dropped": lost["stage"]})
+                if theirs_win:
                     self._conn.execute(
                         "UPDATE applications SET stage = ?, stage_changed_at = ?, notes = coalesce(notes, ?)"
                         " WHERE id = ?", (app["stage"], app["stage_changed_at"], app["notes"], ours["id"]))
@@ -3987,19 +4073,21 @@ class Store:
             body = f"Merged in {other['name']} (id {other_id})" + (": " + ", ".join(bits) if bits else "") + "."
             if dropped:
                 body += " Kept this profile's values. Theirs were: " + dropped_text(dropped) + "."
+            if stage_notes:
+                body += " " + merge_stage_text(stage_notes)
             ts = now_iso()
             by = by if by in CHANGE_SOURCES else "app"
             info = {"id": other_id, "name": other["name"], "email": orow.get("email"),
                     "linkedin_url": orow.get("linkedin_url"), "phone": orow.get("phone"), "timeline": moved,
                     "jobs": jobs, "dropped": dropped,
-                    "other_emails": kept_emails}
+                    "other_emails": kept_emails, "stages": stage_notes}
             self._conn.execute(
                 "INSERT INTO timeline(candidate_id, kind, body, at, created_at, source, data) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (keep_id, CHANGE_KIND, body, ts, ts, CHANGE_SOURCES[by],
                  json.dumps({"by": by, "old": old, "new": fields, "merged": info})))
         cand = self.get_candidate(keep_id)
         cand["_merged"] = {"name": other["name"], "filled": filled, "timeline": moved, "jobs": jobs,
-                           "dropped": dropped}
+                           "dropped": dropped, "stages": stage_notes}
         self.erase_traces()
         return cand
 
@@ -5081,8 +5169,10 @@ class Store:
         r = None
         if not isinstance(ref, int):  # text: a saved search's name wins, even a number like "2", then its id
             r = self._row("SELECT * FROM saved_searches WHERE name = ? COLLATE NOCASE", (" ".join(str(ref).split()),))
-        if r is None and (isinstance(ref, int) or str(ref).strip().isdigit()):
-            r = self._row("SELECT * FROM saved_searches WHERE id = ?", (int(str(ref).strip()),))
+        digits = str(ref).strip()
+        if r is None and (isinstance(ref, int) or digits.isdigit()) and len(digits.lstrip("-")) <= 19 \
+                and 0 <= int(digits) < 2**63:  # a number past SQLite's integers is no saved search's id
+            r = self._row("SELECT * FROM saved_searches WHERE id = ?", (int(digits),))
         if r is None:
             raise NotFound("That saved search isn't there any more.")
         return self._saved_row(r)
@@ -5112,22 +5202,42 @@ class Store:
         from .searchquery import search_kwargs
         return row["params"].get("q", ""), search_kwargs(row["params"])
 
+    @contextmanager
+    def saved_search_scope(self, row: dict[str, Any], *, local: bool | None = None):
+        """Run a saved search the recruiter made with the filters the app window uses (its tag filter also finds a
+        private tag), so its count and opening it in the app find the same people. One the AI app saved runs as the
+        AI app's own searches do. local=False: the AI app's run (mcp_server run_saved_search), which never matches
+        a private tag whoever saved the search."""
+        if local is False:
+            token = LOCAL_VIEW.set(False)
+        else:
+            token = LOCAL_VIEW.set(True) if row.get("created_by") != "ai" else None
+        try:
+            yield
+        finally:
+            if token is not None:
+                LOCAL_VIEW.reset(token)
+
     def run_saved_search(self, ref: int | str, *, limit: int = 25, offset: int = 0) -> tuple[dict[str, Any], SearchResult]:
         row = self.get_saved_search(ref)
         q, kw = self._saved_kwargs(row)
-        return row, self.search_candidates(q, limit=limit, offset=offset, **kw)
+        with self.saved_search_scope(row):
+            return row, self.search_candidates(q, limit=limit, offset=offset, **kw)
 
-    def saved_search_counts(self, row: dict[str, Any]) -> tuple[int, int]:
-        """(people who match now, how many of them were saved after the search was last opened)."""
+    def saved_search_counts(self, row: dict[str, Any], *, local: bool | None = None) -> tuple[int, int]:
+        """(people who match now, how many of them were saved after the search was last opened). local as for
+        saved_search_scope."""
         # Same answer until something is written (here or by the AI app's own connection): kept, so the pages that
         # show the chips on every click stay quick.
         stamp = (self._conn.total_changes, self._conn.execute("PRAGMA data_version").fetchone()[0])
         if stamp != self._saved_counts_stamp:
             self._saved_counts, self._saved_counts_stamp = {}, stamp
-        key = (row["id"], json.dumps(row["params"], sort_keys=True), row.get("seen_max_id"), row.get("last_viewed_at"))
-        if key not in self._saved_counts:
-            self._saved_counts[key] = self._saved_search_counts(row)
-        return self._saved_counts[key]
+        with self.saved_search_scope(row, local=local):  # the same filters as opening it
+            key = (row["id"], json.dumps(row["params"], sort_keys=True), row.get("seen_max_id"),
+                   row.get("last_viewed_at"), LOCAL_VIEW.get())
+            if key not in self._saved_counts:
+                self._saved_counts[key] = self._saved_search_counts(row)
+            return self._saved_counts[key]
 
     def saved_search_new_after(self, row: dict[str, Any]) -> int:
         """The candidate id the search was last opened at: people with a higher id are new since then."""
@@ -5206,7 +5316,23 @@ class Store:
                           " WHERE source IS NOT NULL AND trim(source) <> ''"
                           " GROUP BY lower(trim(source)) ORDER BY count DESC, source LIMIT 50")
 
-    def search_candidates(
+    def search_candidates(self, query: str = "", **kw: Any) -> SearchResult:
+        """Ranked search, best matches first (see _search_candidates). A very long search is cut first (limits.py:
+        at most 1,000 characters, 200 to a word, so SQLite never gets a pattern too big to read), and the result's
+        notes then say so."""
+        query, cut = limits.cap_query(query)
+        # numbers from an address or a tool call: never bigger than SQLite (or a date) can take
+        for key, hi in (("offset", limits.MAX_OFFSET), ("limit", limits.MAX_OFFSET), ("job_id", limits.MAX_ID),
+                        ("after_id", limits.MAX_ID), ("days", 100_000), ("contacted_days", 100_000),
+                        ("added_days", 100_000), ("exp_min", 1000), ("exp_max", 1000)):
+            if isinstance(kw.get(key), int) and not isinstance(kw[key], bool):
+                kw[key] = limits.bounded_int(kw[key], 0, 0, hi)
+        res = self._search_candidates(query, **kw)
+        if cut and limits.CUT_NOTE not in res.notes:
+            res.notes = [limits.CUT_NOTE, *res.notes]
+        return res
+
+    def _search_candidates(
         self,
         query: str = "",
         *,

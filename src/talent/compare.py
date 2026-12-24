@@ -26,8 +26,9 @@ ROWS = (
     ("skills", "Skills"), ("jobs", "Jobs and stages"), ("source", "Found via"), ("contacted", "Last contacted"),
     ("added", "Added"), ("links", "Links"), ("about", "About"),
 )
-# Rows about the recruiter's own work with the person, left out of the hiring manager view.
-HM_HIDDEN = ("source", "contacted", "added")
+# Rows left out of the hiring manager view: the recruiter's own work with the person, and the jobs and stages row
+# (the view is about one job, named in its heading; other jobs and internal stages are never shown).
+HM_HIDDEN = ("source", "contacted", "added", "jobs")
 
 
 def parse_ids(raw: Any) -> list[int]:
@@ -313,6 +314,55 @@ def left_out_note(people: list[dict[str, Any]]) -> str:
     names = _join([p["name"] for p in out])
     return (f"{len(out)} {'person' if len(out) == 1 else 'people'} left out of this view: {names} "
             f"{'is' if len(out) == 1 else 'are'} not in play in {'this job' if len(where) == 1 else 'their jobs'}.")
+
+
+def job_choices(people: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], bool]:
+    """The jobs the hiring manager view can be about: the ones every person here is in (shared=True), or, when they
+    share none, every job any of them is in. Each is {"job_id", "job"} in the order first seen."""
+    label: dict[int, str] = {}
+    members: dict[int, set[int]] = {}
+    for p in people:
+        for j in p["jobs"]:
+            label.setdefault(j["job_id"], j["job"])
+            members.setdefault(j["job_id"], set()).add(p["id"])
+    shared = [i for i in label if len(members[i]) == len(people)]
+    return [{"job_id": i, "job": label[i]} for i in (shared or list(label))], bool(shared)
+
+
+def shared_job(people: list[dict[str, Any]]) -> int | None:
+    """The one job every person here is in, or None when they share none or more than one."""
+    jobs, shared = job_choices(people)
+    return jobs[0]["job_id"] if shared and len(jobs) == 1 else None
+
+
+def scope_to_job(people: list[dict[str, Any]], job_id: int) -> tuple[list[dict[str, Any]], int, int]:
+    """The hiring manager view for one job: (the people in that job who are not out of it, each with only that
+    job's entry; how many are not in the job; how many are out of it: rejected or withdrawn there)."""
+    kept: list[dict[str, Any]] = []
+    not_in = out = 0
+    for p in people:
+        mine = [j for j in p["jobs"] if j["job_id"] == job_id]
+        if not mine:
+            not_in += 1
+        elif all(j.get("outcome") == "lost" for j in mine):
+            out += 1
+        else:
+            kept.append({**p, "jobs": mine, "not_in_play": False, "ended_job_ids": []})
+    return kept, not_in, out
+
+
+def job_left_out_note(not_in: int, out: int) -> str:
+    """For the hiring manager view of one job: how many were left out and why, never who (the page may be sent to
+    the hiring manager). "" when nobody was."""
+    total = not_in + out
+    if not total:
+        return ""
+    why = []
+    if not_in:
+        why.append(f"{not_in} {'is' if not_in == 1 else 'are'} not in this job")
+    if out:
+        why.append(f"{out} {'is' if out == 1 else 'are'} no longer in play in it (rejected or withdrawn)")
+    return f"{total} {'person' if total == 1 else 'people'} left out of this view: {' and '.join(why)}."
 
 
 def rebuild_for(d: dict[str, Any], people: list[dict[str, Any]]) -> dict[str, Any]:

@@ -14,7 +14,8 @@ import re
 from collections import defaultdict
 from typing import Any
 
-from .store import Store, _names_line_up, fold_name, fold_text, normalize_linkedin, phone_key, same_person_name
+from .store import (Store, _names_line_up, fold_name, fold_text, merge_stage_text, normalize_linkedin, phone_key,
+                    same_person_name)
 
 DISMISSED_KEY = "duplicates_dismissed"  # settings row: JSON list of "a-b" id pairs (a < b)
 DISMISSED_MAX = 5000
@@ -411,6 +412,7 @@ def merge_pairs(store: Store, pairs: list[tuple]) -> dict[str, Any]:
     for the whole batch first."""
     into: dict[int, int] = {}
     merged, skipped, lines = 0, [], []
+    stage_lines: list[str] = []
     for pair in pairs:
         keep, other = pair[0], pair[1]
         primary = pair[2] if len(pair) > 2 else None
@@ -422,15 +424,32 @@ def merge_pairs(store: Store, pairs: list[tuple]) -> dict[str, Any]:
             continue
         try:
             names = (store.get_candidate(keep)["name"], store.get_candidate(other)["name"])
-            store.merge_candidates(keep, other, by="app", primary_email=primary)
+            cand = store.merge_candidates(keep, other, by="app", primary_email=primary)
         except (LookupError, ValueError) as exc:
             skipped.append(f"{keep} and {other}: {exc}")
             continue
         into[other] = keep
         merged += 1
-        lines.append(f"Kept {names[0]} (id {keep}), merged in {names[1]} (id {other}). "
-                     f"Emails now: {', '.join(store.all_emails(keep)) or 'none'}.")
-    return {"merged": merged, "skipped": skipped, "lines": lines}
+        stages = (cand.get("_merged") or {}).get("stages") or []
+        line = (f"Kept {names[0]} (id {keep}), merged in {names[1]} (id {other}). "
+                f"Emails now: {', '.join(store.all_emails(keep)) or 'none'}.")
+        if stages:
+            note = f"{names[0]} (id {keep}): {merge_stage_text(stages)}"
+            stage_lines.append(note)
+            line += " " + merge_stage_text(stages)
+        lines.append(line)
+    return {"merged": merged, "skipped": skipped, "lines": lines, "stage_lines": stage_lines}
+
+
+def stage_notice(lines: list[str], limit: int = 3) -> str:
+    """The merge notice's part about stages: which stage was kept where two profiles differed in a job."""
+    if not lines:
+        return ""
+    text = " Different stages in the same job: " + " ".join(lines[:limit])
+    if len(lines) > limit:
+        k = len(lines) - limit
+        text += f" {k} more merged {'person has' if k == 1 else 'people have'} this noted on their timeline."
+    return text
 
 
 def pair_details(store: Store, keep: int, other: int) -> dict[str, Any]:

@@ -5,9 +5,10 @@ It asks GitHub's public API for the newest release's version number and sends no
 candidates. The Settings switch turns it off (update_check). The packaged app checks in a background thread
 (run_checks, started by cli.run_app), and pages only read the answer kept in settings, so none waits on GitHub.
 
-Update now runs the same one-line installer the README gives, in its own process: it downloads the release,
-checks it against SHA256SUMS.txt, closes this copy, replaces it and opens the new one. Only when this copy is
-where the installer puts it; anywhere else the banner links to the release page instead.
+Update now runs the installer in its own process: it downloads the release, checks it against SHA256SUMS.txt,
+closes this copy, replaces it and opens the new one. The installer comes from the tag of the release being
+installed (never from main), and is told to install that same tag and to connect no AI app. Only when this copy
+is where the installer puts it and the release's tag is known; otherwise the banner links to the release page.
 """
 from __future__ import annotations
 
@@ -29,7 +30,7 @@ from .store import Store, now_iso
 
 REPO = "RogerFlores3113/talent-tracker"
 LATEST_API = f"https://api.github.com/repos/{REPO}/releases/latest"
-RAW = f"https://raw.githubusercontent.com/{REPO}/main"
+RAW_ROOT = f"https://raw.githubusercontent.com/{REPO}"  # + "/<tag>": a release's own installer, never main
 CHECK_EVERY = timedelta(hours=6)
 
 log = logging.getLogger(__name__)
@@ -51,7 +52,7 @@ def enabled(store: Store) -> bool:
 
 
 def fetch_latest(timeout: float = 5.0) -> str | None:
-    """The newest release's version from GitHub, or None when it can't be reached."""
+    """The newest release's tag name from GitHub ("v0.2.3"), or None when it can't be reached or isn't a version."""
     req = urllib.request.Request(LATEST_API, headers={"Accept": "application/vnd.github+json",
                                                       "User-Agent": f"talent-search/{__version__}"})
     try:
@@ -60,14 +61,18 @@ def fetch_latest(timeout: float = 5.0) -> str | None:
     except Exception as exc:  # offline, rate limited, GitHub down: try again tomorrow
         log.info("Could not check for a new version: %s", exc)
         return None
-    return str(tag).removeprefix("v") if parse(tag) else None
+    return str(tag) if parse(tag) else None
 
 
 def check(store: Store, fetch: Callable[[], str | None] | None = None) -> str | None:
-    """Ask GitHub now and remember the answer. The time is kept even when it fails, so an offline computer isn't
-    asked again on every start."""
-    latest = (fetch or fetch_latest)()
-    store.set_settings(update_checked_at=now_iso(), **({"update_latest": latest} if latest else {}))
+    """Ask GitHub now and remember the answer: the version, and the release's tag name as GitHub gave it (Update
+    now installs from that tag). The time is kept even when it fails, so an offline computer isn't asked again
+    on every start. Returns the version ("0.2.3")."""
+    tag = (fetch or fetch_latest)()
+    tag = str(tag).strip() if tag and parse(str(tag)) else None
+    latest = tag.removeprefix("v") if tag else None
+    store.set_settings(update_checked_at=now_iso(),
+                       **({"update_latest": latest, "update_latest_tag": tag} if tag else {}))
     return latest
 
 
@@ -104,11 +109,24 @@ def notes_url(version: str) -> str:
     return f"https://github.com/{REPO}/releases/tag/v{version}"
 
 
-def install_command(platform: str | None = None) -> str:
-    """The README's one-line install, which also updates."""
+def release_tag(store: Store) -> str | None:
+    """The tag of the newest release GitHub named, when it is known and is the version the banner offers."""
+    tag = (store.setting("update_latest_tag") or "").strip()
+    latest = store.setting("update_latest") or ""
+    return tag if parse(tag) and parse(tag) == parse(latest) else None
+
+
+def install_command(tag: str, platform: str | None = None) -> str:
+    """The installer of the release tagged `tag`, fetched from that tag (never main), told to install that same
+    release and to connect no AI app (an update only replaces the app). Raises ValueError for anything that
+    isn't a version tag, so nothing else ever reaches the command line."""
+    if not parse(tag):
+        raise ValueError("No release tag is known, so there is no installer to run.")
+    raw = f"{RAW_ROOT}/{tag}"
     if (platform or sys.platform) == "win32":
-        return f"irm {RAW}/install.ps1 | iex"
-    return f'curl -fsSL {RAW}/install.sh -o "${{TMPDIR:-/tmp}}/talent-install.sh" && sh "${{TMPDIR:-/tmp}}/talent-install.sh"'
+        return f"$env:TALENT_VERSION='{tag}'; $env:TALENT_NO_CONNECT='1'; irm {raw}/install.ps1 | iex"
+    return (f'curl -fsSL {raw}/install.sh -o "${{TMPDIR:-/tmp}}/talent-install.sh" && '
+            f'sh "${{TMPDIR:-/tmp}}/talent-install.sh" --version {tag} --no-connect')
 
 
 def installer_home(platform: str | None = None, env: dict[str, str] | None = None) -> Path | None:
@@ -137,17 +155,19 @@ def can_update_here(executable: str | None = None, frozen: bool | None = None, p
 
 
 def start_update(platform: str | None = None, popen: Callable[..., Any] = subprocess.Popen,
-                 log_path: Path | None = None) -> None:
-    """Run the installer in its own process, so it outlives this copy when the installer closes it."""
+                 log_path: Path | None = None, *, tag: str | None = None) -> None:
+    """Run the installer of release `tag` in its own process, so it outlives this copy when the installer closes
+    it. Without a known tag nothing runs (ValueError)."""
     platform = platform or sys.platform
+    command = install_command(tag or "", platform)  # raises before anything is opened or started
     out = open(log_path, "ab") if log_path else subprocess.DEVNULL  # the child process writes to it
     outside = tempfile.gettempdir()  # never the app's own folder: Windows can't replace a folder a process stands in
     if platform == "win32":
         flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", install_command(platform)],
+        popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command],
               stdin=subprocess.DEVNULL, stdout=out, stderr=out, creationflags=flags, close_fds=True, cwd=outside)
     else:
-        popen(["/bin/sh", "-c", install_command(platform)], stdin=subprocess.DEVNULL, stdout=out, stderr=out,
+        popen(["/bin/sh", "-c", command], stdin=subprocess.DEVNULL, stdout=out, stderr=out,
               start_new_session=True, close_fds=True, cwd=outside)
 
 
@@ -162,5 +182,6 @@ def banner(store: Store) -> dict[str, Any] | None:
     latest = store.setting("update_latest") or ""
     if not enabled(store) or not newer(latest) or latest == (store.setting("update_dismissed") or ""):
         return None
-    return {"version": latest, "current": __version__, "notes_url": notes_url(latest),
-            "can_update": can_update_here(), "command": install_command()}
+    tag = release_tag(store)
+    return {"version": latest, "current": __version__, "notes_url": notes_url(latest), "tag": tag,
+            "can_update": bool(tag) and can_update_here(), "command": install_command(tag) if tag else None}

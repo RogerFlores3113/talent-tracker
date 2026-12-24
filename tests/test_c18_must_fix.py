@@ -182,11 +182,13 @@ def test_an_interview_for_a_job_still_counts_for_that_job_only(store):
     assert "Arjun" not in actions.job_status_text(store, j2["id"])
 
 
-def test_an_interview_booked_for_a_left_out_stage_still_lists_that_person(store):
+def test_an_interview_booked_for_a_left_out_stage_leaves_that_person_out(store):
+    # Cycle 21: a left-out stage stays out of the update, an interview booked or not; the recruiter's note says so.
     j1, j2, arjun = _arjun(store)
     store.log(arjun["id"], "interview", "Screen", at=_soon(), job_id=j2["id"])
     text = actions.job_status_text(store, j2["id"])
-    assert "Arjun" in text and "Next interviews" in text
+    assert "Arjun" not in text and "Next interviews" not in text
+    assert "interview is booked: Arjun" in actions.hidden_note(store, j2["id"])
 
 
 def _form(store, arjun):

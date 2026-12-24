@@ -39,8 +39,11 @@
     <label class="check"><input type="radio" name="notes" value="none" {{ 'checked' if notes not in ('latest', 'all') }}> <span>No notes</span></label>
     <label class="check"><input type="radio" name="notes" value="latest" {{ 'checked' if notes == 'latest' }}> <span>Latest note only</span></label>
     <label class="check"><input type="radio" name="notes" value="all" {{ 'checked' if notes == 'all' }}> <span>All notes and timeline <span class="fine">(your private notes, calls and messages)</span></span></label>
-    <p class="share-red" id="notes-red">Notes can hold pay talk and private remarks. They go into the file as written.</p>
-    <div aria-live="polite"><p class="share-warn" id="notes-warn" {{ 'hidden' if notes not in ('latest', 'all') }}>Notes go out word for word and may hold pay, other interviews or private remarks. Read them first.</p></div>
+    <p class="share-red" id="notes-red">Notes can hold pay talk and private remarks. They go into the file as written, apart from what is taken out below.</p>
+    <div aria-live="polite"><p class="share-warn" id="notes-warn" {{ 'hidden' if notes not in ('latest', 'all') }}>Notes go out word for word and may hold pay, other interviews or private remarks. Read them first.</p>
+    <p class="share-warn" id="notes-any-job" {{ 'hidden' if notes not in ('latest', 'all') or job }}>No job is picked, so notes from every job go in, also notes about other clients' jobs and notes on no job. Pick a job below to use only that job's notes.</p>
+    <p class="fine" id="notes-one-job" {{ 'hidden' if notes not in ('latest', 'all') or not job }}>Only notes on the job picked below go in.</p></div>
+    <p class="fine">Private tag names written in a note are always taken out, and so are email addresses, phone numbers and profile links unless you include email and phone.</p>
   </fieldset>
   <p><label for="share-job">Job this is for <span class="fine">(optional, adds each person's stage in it, furthest along first)</span></label><br>
     <select id="share-job" name="job_id"><option value="" data-title="" data-company="">No job</option>{% for j in jobs %}<option value="{{ j.id }}" data-title="{{ j.title }}" data-company="{{ j.company or '' }}" {{ 'selected' if job | string == j.id | string }}>{{ j.title }}{% if j.company %} ({{ j.company }}){% endif %}</option>{% endfor %}</select></p>
@@ -79,8 +82,8 @@
         </div>
         <div class="pv-notes" data-notes {{ 'hidden' if notes not in ('latest', 'all') }}>
           <p class="fine">Note as it will appear:</p>
-          <p class="pv-note" data-latest {{ 'hidden' if notes != 'latest' }}>{{ seen.get('latest') or 'No note' }}</p>
-          <p class="pv-note" data-all {{ 'hidden' if notes != 'all' }}>{{ seen.get('all') or 'No notes' }}</p>
+          {% set jk = job | string if (job | string) in seen else '' %}{% for k, v in seen.items() %}{% for mode in ('latest', 'all') %}{% for way in ('plain', 'full') %}
+          <p class="pv-note" data-note data-job="{{ k }}" data-mode="{{ mode }}" data-contact="{{ way }}" {{ 'hidden' if k != jk or notes != mode or (way == 'full') != contact }}>{{ v.get(mode if way == 'plain' else mode ~ '_full') or ('No note' if mode == 'latest' else 'No notes') }}{% if k %} <span class="fine">(only notes on this job)</span>{% endif %}</p>{% endfor %}{% endfor %}{% endfor %}
           <label class="check"><input type="checkbox" name="leave_note" value="{{ p.id }}" data-name="{{ p.name }}" {{ 'checked' if p.id in leave_note }}{{ ' disabled' if notes not in ('latest', 'all') }}> <span>Leave this note out <span class="sr-only">({{ p.name }})</span></span></label>
         </div>
       </li>

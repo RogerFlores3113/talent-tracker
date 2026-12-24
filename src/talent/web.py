@@ -28,7 +28,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
-from .links import clean_links, link_label
+from .links import clean_links, link_label, mail_href, tel_href, web_href
 from . import __version__, actions, backups, importers, integrations, paths, recipes, review, shortlist, reports
 from . import sessions, skills
 from . import ai_caps, site_guard, trust
@@ -36,14 +36,14 @@ from . import injection, outreach
 from .sample_data import load_sample_data, remove_sample_data, sample_ids
 from . import decide, interviews, loops, offers, plan
 from . import bulkmove, chase, compare, desk, duplicates, opsreview, tour, updates
-from . import picks, private_tags, searchquery, suggest, xlsx, xlsx_export
+from . import limits, picks, private_tags, searchquery, suggest, xlsx, xlsx_export
 from .paths import backups_dir, data_dir, db_path, imports_dir, resource_dir
 from .store import (CANDIDATE_FIELDS, CHANGE_KIND, CHANGE_SOURCES, DEFAULT_SETTINGS, FIELD_LABELS, DuplicateValue,
                     INTERVIEW_FORM_CHOICES, INTERVIEW_OUTCOME_LABELS, INTERVIEW_RESULT_CHOICES,
                     JOB_EXTRA_FIELDS, JOB_STATUSES, STAGE_OUTCOMES, TIMELINE_KINDS, NotFound,
                     HL_END, HL_START, Store, _labels, dropped_text, fold_name, interview_label, interview_note, snippet_html,
                     join_tags, split_tags, to_dt)
-from .store import as_local, parse_when, same_person_name
+from .store import as_local, merge_stage_text, parse_when, same_person_name
 from .store import BATCH_KINDS, DEFAULT_THEME, THEMES, saved_theme
 from .store import COLORS, DIVERTED, LOCAL_VIEW, clean_color, next_color
 from .typesense_index import SearchService, TypesenseIndex, env_status
@@ -397,6 +397,11 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
     env.filters["change_lines"] = change_lines
     env.filters["profile_label"] = profile_label
     env.filters["link_label"] = link_label
+    # Saved addresses are checked again each time a page shows them: only http(s) web addresses, one plain email
+    # address and a plain phone number become links (see links.web_href); anything else shows as text.
+    env.filters["web_href"] = web_href
+    env.filters["mail_href"] = mail_href
+    env.filters["tel_href"] = tel_href
     env.globals["version"] = __version__
     env.globals["theme"] = lambda: current_theme(store)  # base.html puts it on <html>, so there is no flash of another theme
     env.globals["themes"] = THEMES
@@ -561,9 +566,14 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                  "overdue": bool(s.get("due_on") and s["due_on"] < today)} for s in store.open_suggestions(job_id)]
 
     # ------------------------------------------------------------ overview
-    def how_read_line(q: str, result: Any = None) -> str:
+    def how_read_line(q: str, result: Any = None, cut: bool = False) -> str:
         """'How we read your search', for the Today and Candidates pages alike: the search in plain words, then what
-        needed saying (a mistyped prefix, a repeated prefix, a form filter typed twice). Empty for plain words."""
+        needed saying (a mistyped prefix, a repeated prefix, a form filter typed twice). Empty for plain words.
+        cut: the search was too long and was cut (limits.py), which the line then says first."""
+        line = _how_read(q, result)
+        return " ".join(x for x in (limits.CUT_NOTE if cut else "", line) if x)
+
+    def _how_read(q: str, result: Any = None) -> str:
         if not (q or "").strip() or store.lookup_exact(q)[0]:
             return ""
         pq = searchquery.parse_query(q)
@@ -577,10 +587,11 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
 
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request, q: str = "", location: str = "", title: str = "", tag: str = ""):
+        q, cut = limits.cap_query(q)
         searching = bool(q or location or title or tag)
         result = search.search(q, location=location or None, title=title or None, tag=tag or None, limit=50)
         ctx = dict(result=result, q=q, location=location, title=title, tag=tag, total_all=store.count_candidates(),
-                   searching=searching, how_read=how_read_line(q, result))
+                   searching=searching, how_read=how_read_line(q, result, cut))
         if is_htmx(request) and request.headers.get("HX-Target") == "results":
             if not searching:
                 return page(request, "_overview.html", **ctx, **overview_ctx())
@@ -600,7 +611,11 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                 claude_ok = integrations.claude_connected()
             except Exception:
                 claude_ok = True  # can't tell: don't nag
-            next_steps = {"dups": dups, "claude": not claude_ok}
+            try:  # nothing connects on its own: the first-run screen says so and points at the Connect button
+                any_ok = claude_ok or integrations.codex_connected() or integrations.lmstudio_connected()
+            except Exception:
+                any_ok = True
+            next_steps = {"dups": dups, "claude": not claude_ok, "none_connected": not any_ok}
         return {"saved_searches": store.list_saved_searches(counts=True), "next_steps": next_steps,
                 "today": today, "jobs": store.list_jobs("open"),
                 "recent": store.recent_candidates(6), "recipes_plan": recipes.plan_my_day(),
@@ -610,12 +625,13 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
     def search_page(request: Request, q: str = "", location: str = "", title: str = "", tag: str = "",
                     offset: int = 0):
         """Advanced search: the page, its results alone for a live update, or the next cards for "Show more"."""
-        offset = max(0, offset)
+        offset = limits.bounded_int(offset)  # a hand-edited address can say anything: never past MAX_OFFSET
+        q, cut = limits.cap_query(q)
         searching = bool(q or location or title or tag)
         result = search.search(q, location=location or None, title=title or None, tag=tag or None, limit=50,
                                offset=offset) if searching or offset else None
         ctx = dict(result=result, q=q, location=location, title=title, tag=tag, offset=offset,
-                   total_all=store.count_candidates(), searching=searching, how_read=how_read_line(q, result),
+                   total_all=store.count_candidates(), searching=searching, how_read=how_read_line(q, result, cut),
                    results_base="/search")
         if offset:
             return page(request, "_result_cards.html", **ctx)
@@ -626,7 +642,9 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
     @app.get("/search/suggest", response_class=HTMLResponse)
     def search_suggest(request: Request, q: str = ""):
         """The header search's dropdown: matching people, companies and skills, then always the advanced search."""
-        return page(request, "_suggest.html", items=suggest.suggestions(store, q), advanced=suggest.advanced_href(q))
+        q, cut = limits.cap_query(q)
+        return page(request, "_suggest.html", items=suggest.suggestions(store, q), advanced=suggest.advanced_href(q),
+                    cut=cut)
 
     # ------------------------------------------------------------ table
     def color_counts_here(q: str, tag: str, location: str, source: str, member: dict[str, Any], total: int,
@@ -861,6 +879,8 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
               added_days: str = "", has_email: str = "", has_linkedin: str = "", new_after: str = "",
               ids: str = "", qsort: str = "", qdir: str = "", hl: str = "", size: str = "", per: int = 100,
               rows_only: bool = False):
+        q, cut = limits.cap_query(q)
+        page_no = limits.bounded_int(page_no, 1, 1, limits.MAX_PAGE)
         size = size.strip().lower()
         size = size if size in PAGE_SIZES else ""
         if size and not rows_only:  # "Show 100 / 250 / All": the page size is kept in the address
@@ -869,8 +889,8 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         hl_map = dict(hl_pairs_of(hl))  # pick -> color, in click order (sorts and colors, never filters); a pick is a skill or title:...
         hl_list = list(hl_map)
         # /candidates?ids=1,2,3 (from the in-chat table): exactly these people, ticked.
-        id_list = list(dict.fromkeys(int(x) for x in ids.replace(" ", "").split(",") if x.isdigit()))[:BULK_MAX]
-        new_after_id = int(new_after) if new_after.strip().isdigit() else None  # people above this id are new
+        id_list = list(dict.fromkeys(i for i in map(limits.id_param, ids.replace(" ", "").split(",")) if i is not None))[:BULK_MAX]
+        new_after_id = limits.id_param(new_after)  # people above this id are new
         # The chips above the table are submit buttons: pressing the colour already chosen clears it.
         color = (color_pick if color_pick != color else "") if color_pick else color
         color = color.strip().lower()
@@ -878,9 +898,9 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         if sort not in TABLE_SORTS:
             sort = "color"
         dir = dir if dir in ("asc", "desc") else ("asc" if sort == "color" else "desc")
-        job_id = int(job) if job.strip().isdigit() else None
+        job_id = limits.id_param(job)
         pipe = pipe if pipe in opsreview.PIPES else ""
-        day_n = int(days) if days.strip().isdigit() else None
+        day_n = limits.bounded_int(days, None, 0, 100_000) if days.strip().isdigit() else None
         # The "More filters" (searchquery.py): cleaned once, used for the search and kept in every link.
         more_params = searchquery.clean_params(dict(
             title=title, company=company, skills=skills, skill_mode=skill_mode, remote=remote, exp_min=exp_min,
@@ -888,7 +908,6 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             has_email=has_email, has_linkedin=has_linkedin))
         member = dict(job_id=job_id, client=client or None, stage=stage or None, pipe=pipe or None, days=day_n,
                       **searchquery.search_kwargs(more_params))
-        page_no = max(1, page_no)
         sql_sort = TABLE_SORTS[sort]
         direction = "ASC" if dir == "asc" else "DESC"
         suggestion = None
@@ -954,7 +973,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                 hl_counts = pick_counts(hl_map, count_where[0], count_where[1], None)
             else:
                 hl_counts = pick_counts(hl_map, "", (), [h.candidate for h in count_hits] if count_hits is not None else rows)
-        how_read = how_read_line(q, result if q.strip() else None)  # "How we read your search", built from the parser
+        how_read = how_read_line(q, result if q.strip() else None, cut)  # "How we read your search", built from the parser
         range_note = ""
         if "exp_min" in more_params and "exp_max" in more_params and int(more_params["exp_min"]) > int(more_params["exp_max"]):
             range_note = (f"Years of experience at least {more_params['exp_min']} and at most {more_params['exp_max']} "
@@ -1140,28 +1159,19 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                 return back(request, "/candidates", error="Type the stage to move them to. Nothing was moved.")
             job = job_or_404(int(raw_job))
             try:
-                stage = store.resolve_stage(job["id"], str(form.get("stage") or "").strip())
+                res = bulkmove.move_many(store, job["id"], ids, str(form.get("stage") or "").strip(), by="app",
+                                         skip_ended=form.get("include_ended") != "1", backup=True)
             except ValueError as exc:
                 return back(request, "/candidates", error=f"{exc} Nobody was moved.")
-            moved = same = 0
-            skipped_names: list[str] = []
-            for cid in ids:
-                row = store._row("SELECT stage FROM applications WHERE candidate_id = ? AND job_id = ?", (cid, job["id"]))
-                if row is None:
-                    skipped_names.append(str(cid))
-                    continue
-                if row["stage"] == stage["name"]:
-                    same += 1
-                    continue
-                store.move_stage(cid, job["id"], stage["name"], by="app")
-                moved += 1
-            notice = f"Moved {moved} {'person' if moved == 1 else 'people'} to {stage['name']} in {job['title']}."
-            if same:
-                notice += f" {same} {'was' if same == 1 else 'were'} already there."
-            if skipped_names:
-                k = len(skipped_names)
-                notice += (f" Skipped {k} {'person' if k == 1 else 'people'} who {'is' if k == 1 else 'are'} not in "
-                           "this job. Use Add to job for them.")
+            missing = res.pop("missing")
+            notice = bulkmove.summary({**res, "missing": 0}).replace(
+                f"to {res['stage']}.", f"to {res['stage']} in {job['title']}.", 1)
+            if missing:
+                notice += (f" Skipped {missing} {'person' if missing == 1 else 'people'} who {'is' if missing == 1 else 'are'}"
+                           " not in this job. Use Add to job for them.")
+            if res["batch_id"]:
+                notice += " A backup was saved first, and you can undo this move in one go under Changes."
+                return back(request, "/candidates", notice=notice, link=("Open Changes", "/changes"))
             return back(request, "/candidates", notice=notice)
         return back(request, "/candidates", error=f"Pick what to do with the {who}: set a color, add a tag, add to a job, move a stage, or export.")
 
@@ -1292,7 +1302,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         return rows
 
     def parse_ids(raw: str) -> list[int]:
-        return list(dict.fromkeys(int(x) for x in (raw or "").replace(" ", "").split(",") if x.isdigit()))[:BULK_MAX]
+        return list(dict.fromkeys(i for i in map(limits.id_param, (raw or "").replace(" ", "").split(",")) if i is not None))[:BULK_MAX]
 
     FILTER_WORDS = (("q", "Search"), ("tag", "Skill"), ("location", "Location"), ("source", "Source"),
                     ("client", "Client"), ("stage", "Stage"), ("color", "Label color"), ("title", "Title"),
@@ -1373,7 +1383,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         if leave_rej is None:  # first visit: people rejected in a job are left out unless the recruiter unticks them
             leave_rej = set(rej_in)
         hl_pairs = hl_pairs_of(hl)
-        job_id = int(job) if str(job).isdigit() else None
+        job_id = limits.id_param(job)
         try:
             preview = xlsx_export.share_preview(store, [r["id"] for r in rows], hl=hl_pairs)
         except Exception:  # the preview is a nicety: the form still works without it
@@ -1398,7 +1408,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             about_seen = {}
         return page(request, "share.html", people=rows, ids=",".join(str(r["id"]) for r in rows),
                     count=len(rows), jobs=store.membership_choices()["job_choices"], job=job, contact=contact,
-                    notes=notes, note=note, error=error, hl=searchquery.join_hl(hl_pairs), hl_words=xlsx_export.hl_words(hl_pairs),
+                    notes=notes, note=note, error=error, hl=searchquery.join_hl(hl_pairs), hl_words=xlsx_export.hl_words(xlsx_export.public_picks(store, hl_pairs)),
                     rejected=rejected, preview=preview, today=xlsx_export.stamp(),
                     file_name=xlsx_export.share_filename(chosen, None), job_title=(chosen or {}).get("title") or "",
                     pv=pv, notes_seen=notes_seen, no_match=no_match, about_seen=about_seen,
@@ -1459,16 +1469,21 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
 
     @app.get("/candidates/compare", response_class=HTMLResponse)
     def candidates_compare(request: Request, ids: str = "", hl: str = "", of: str = "", view: str = "",
-                           about: str = "", noabout: list[str] = Query(default=[])):
+                           about: str = "", job: str = "", noabout: list[str] = Query(default=[])):
         """Two to six people side by side, with what is the same and what is different. Read-only. view=hm is the
-        hiring manager view: nothing about the recruiter's own work, no app links, only stages still in play, ready
-        to print. about=0 leaves the About row out of it."""
+        hiring manager view: always about one job (job=N), only the people still in play in it, nothing about the
+        recruiter's own work, no other jobs or stages, no app links, ready to print. Without job=N it uses the one
+        job everyone shares, or asks which job and shows nobody until one is picked. about=0 leaves the About row
+        out of it."""
+        hm = view == "hm"
         hl_pairs = hl_pairs_of(hl)  # pick -> color in click order; a color stays with its pick (skill or title:...)
+        if hm:  # a page to send on never names a private tag, not even as a highlight
+            hl_pairs = xlsx_export.public_picks(store, hl_pairs)
         hl_list = [h for h, _ in hl_pairs]
         hl_colors = dict(hl_pairs)
-        hm = view == "hm"
         no_about = hm and about == "0"
         hide_about_ids = {int(x) for v in noabout for x in v.split(",") if x.strip().isdigit()} if hm else set()
+        job_id = limits.id_param(job) or None
         asked = compare.parse_ids(ids)
         try:
             d = compare.build(store, asked)
@@ -1476,12 +1491,16 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             return page(request, "compare.html", d=None, message=str(exc), hl=hl_list, hl_colors=hl_colors,
                         back_href="/candidates", hm=False, hide_chrome=False)
         people = d["people"]
-        total = int(of) if of.isdigit() and int(of) > len(people) else d["asked"]
+        total = limits.bounded_int(of, 0, 0, limits.MAX_ID) if of.isdigit() else 0
+        total = total if total > len(people) else d["asked"]
         ids_now = [p["id"] for p in people]
+        if job_id is None:
+            job_id = compare.shared_job(people)  # the one job everyone here is in, if there is one
 
         def href(path: str, ids_: list[int], **extra: str) -> str:
             q = [("ids", ",".join(map(str, ids_)))] + ([("hl", searchquery.join_hl(hl_pairs))] if hl_pairs else [])
             return path + "?" + urlencode(q + list(extra.items()))
+        job_q = {"job": str(job_id)} if job_id else {}
         removes: dict[int, str] = {}
         if len(people) > compare.MIN_PEOPLE and not hm:
             for p in people:
@@ -1492,19 +1511,36 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                     frag = f"#rm-{near}"
                 else:
                     frag = "#compare-region"  # no Remove buttons left: focus the table
-                removes[p["id"]] = href("/candidates/compare", left) + frag
+                removes[p["id"]] = href("/candidates/compare", left, **({"job": job} if job.strip().isdigit() else {})) + frag
         hidden = set(d["empty"]) | (set(compare.HM_HIDDEN) if hm else set())
         if no_about:
             hidden.add("about")
+        hm_job_title = ""
         if hm:
-            every = [{**p, "links": compare.public_links(p["links"]),  # no email or phone in a page to forward
-                      "about": xlsx_export.strip_contact(p.get("about") or "")[0]} for p in compare.active_jobs(people)]
-            people = [p for p in every if not p["not_in_play"]]
-            hm_left_out = compare.left_out_note(every)
+            the_job = None
+            if job_id:
+                try:
+                    the_job = store.get_job(job_id)
+                except (KeyError, LookupError, ValueError):
+                    the_job = None
+            if the_job is None:  # no job picked (or not a saved one): ask which, and show nobody until then
+                choices, shared = compare.job_choices(people)
+                return page(request, "compare.html", d=None, hm=True, hide_chrome=True, hl=hl_list, hl_colors=hl_colors,
+                            back_href=href("/candidates", ids_now), message="",
+                            hm_choose=[{**j, "href": href("/candidates/compare", ids_now, view="hm", job=str(j["job_id"]))}
+                                       for j in choices],
+                            hm_choose_shared=shared, hm_job_missing=bool(job_id),
+                            full_href=href("/candidates/compare", ids_now))
+            hm_job_title = the_job.get("title") or "this job"
+            kept, not_in, out = compare.scope_to_job(people, job_id)
+            people = [{**p, "links": compare.public_links(p["links"]),  # no email or phone in a page to forward
+                       "about": xlsx_export.strip_contact(p.get("about") or "")[0]} for p in kept]
+            hm_left_out = compare.job_left_out_note(not_in, out)
             if len(people) < compare.MIN_PEOPLE:
                 return page(request, "compare.html", d=None, hm=True, hide_chrome=True, hl=hl_list, hl_colors=hl_colors,
-                            back_href=href("/candidates", ids_now),
-                            message=(hm_left_out + " " if hm_left_out else "") + "Fewer than two people are still in play, so there is nothing to compare.")
+                            back_href=href("/candidates", ids_now), hm_job_title=hm_job_title,
+                            message=(hm_left_out + " " if hm_left_out else "")
+                            + f"Fewer than two people are still in play in {hm_job_title}, so there is nothing to compare.")
             d = compare.rebuild_for(d, people)
             hidden = set(d["empty"]) | set(compare.HM_HIDDEN) | ({"about"} if no_about else set())
             hidden |= set(compare.empty_rows(people))
@@ -1518,10 +1554,11 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                     rows=rows, skill_groups=compare.skill_groups(d, hl_list), hm=hm, hide_chrome=hm,
                     no_about=no_about, hide_about_ids=hide_about_ids, hm_left_out=hm_left_out,
                     hm_form_ids=",".join(str(p["id"]) for p in people), hm_form_hl=searchquery.join_hl(hl_pairs),
+                    hm_form_job=str(job_id) if hm and job_id else "", hm_job_title=hm_job_title,
                     hm_head="Hiring manager comparison" if hm else "",
                     hl_have=compare.hl_counts(people, hl_list) if hl_list else {}, title_hit=compare.title_hits(people, hl_list) if hl_list else {},
-                    hm_href=href("/candidates/compare", ids_now, view="hm"),
-                    about_href=href("/candidates/compare", ids_now, view="hm", **({} if no_about else {"about": "0"})),
+                    hm_href=href("/candidates/compare", ids_now, view="hm", **job_q),
+                    about_href=href("/candidates/compare", ids_now, view="hm", **job_q, **({} if no_about else {"about": "0"})),
                     full_href=href("/candidates/compare", ids_now))
 
     @app.get("/candidates/duplicates", response_class=HTMLResponse)
@@ -1587,16 +1624,19 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         except ValueError as exc:
             return RedirectResponse("/candidates/duplicates?" + urlencode({"flash_error": str(exc)}), status_code=303)
         groups = merged = skipped = 0
+        stage_lines: list[str] = []
         for keep_id, members in chosen:
             res = duplicates.merge_cluster(store, keep_id, members)
             groups += 1 if res["merged"] else 0
             merged += res["merged"]
             skipped += len(res["skipped"])
+            stage_lines += res.get("stage_lines") or []
         notice = (f"Merged {merged} profile{'' if merged == 1 else 's'} into {groups} "
                   f"{'person' if groups == 1 else 'people'}. A backup was saved first, so it can be put back from "
                   "Settings, Automatic backups.")
         if skipped:
             notice += f" {skipped} could not be merged and {'was' if skipped == 1 else 'were'} left alone."
+        notice += duplicates.stage_notice(stage_lines)
         return RedirectResponse("/candidates/duplicates?" + urlencode({"notice": notice}), status_code=303)
 
     @app.post("/candidates/duplicates/dismiss-cluster")
@@ -1661,6 +1701,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         notice = f"Merged {n} pair{'' if n == 1 else 's'}. A backup was saved first."
         if res["skipped"]:
             notice += f" {len(res['skipped'])} could not be merged and were left alone."
+        notice += duplicates.stage_notice(res.get("stage_lines") or [])
         return RedirectResponse("/candidates/duplicates?" + urlencode({"notice": notice}), status_code=303)
 
     def _current_pairs() -> dict[tuple[int, int], dict[str, Any]]:
@@ -1722,6 +1763,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         notice = f"Merged {n} pair{'' if n == 1 else 's'}. One backup was saved first for all of them."
         if res["skipped"]:
             notice += f" {len(res['skipped'])} could not be merged and were left alone."
+        notice += duplicates.stage_notice(res.get("stage_lines") or [])
         return RedirectResponse("/candidates/duplicates?" + urlencode({"notice": notice}), status_code=303)
 
     @app.post("/candidates/duplicates/dismiss-many")
@@ -1812,6 +1854,8 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         if sum(counter):
             params.update(notice=_moved_line(sum(counter)), notice_href="/settings/tags#private-tags",
                           notice_href_text="Private tags in Settings")
+        if (odd := _odd_email_line(data.get("email"), cand.get("email"))):
+            params["notice"] = " ".join(x for x in (params.get("notice"), odd) if x)
         dest = f"/candidates/{cand['id']}" + ("?" + urlencode(params) if params else "")
         return RedirectResponse(dest, status_code=303)
 
@@ -1882,11 +1926,14 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         moved = sum(counter)
         if moved:
             notes.append(_moved_line(moved))
+        if "email" in data and (odd := _odd_email_line(data.get("email"), (store.get_candidate(candidate_id) or {}).get("email"))):
+            notes.append(odd)
         if not notes:
             return RedirectResponse(f"/candidates/{candidate_id}", status_code=303)
-        return RedirectResponse(f"/candidates/{candidate_id}?" + urlencode(
-            {"notice": " ".join(notes), "notice_href": "/settings/tags#private-tags", "notice_href_text": "Private tags in Settings"}),
-            status_code=303)
+        params = {"notice": " ".join(notes)}
+        if make_private or moved:
+            params.update(notice_href="/settings/tags#private-tags", notice_href_text="Private tags in Settings")
+        return RedirectResponse(f"/candidates/{candidate_id}?" + urlencode(params), status_code=303)
 
     @app.post("/candidates/{candidate_id}/color")
     async def set_candidate_color(request: Request, candidate_id: int):
@@ -1956,11 +2003,13 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                 return HTMLResponse(f'<li class="fine" role="status">Not merged: {html_escape(str(exc))}</li>')
             return RedirectResponse(f"/candidates/{candidate_id}?{urlencode({'flash_error': str(exc)})}",
                                     status_code=303)
+        m = cand["_merged"]
+        stage_text = (" " + merge_stage_text(m["stages"])) if m.get("stages") else ""
         if is_htmx(request):
             return HTMLResponse(f'<li class="fine" role="status">Merged {html_escape(other["name"])} into '
                                 f'<a href="/candidates/{candidate_id}">{html_escape(cand["name"])}</a>. Their emails are now '
-                                f'{html_escape(", ".join(store.all_emails(candidate_id)))}. A backup was saved first.</li>')
-        m = cand["_merged"]
+                                f'{html_escape(", ".join(store.all_emails(candidate_id)))}.{html_escape(stage_text)} '
+                                'A backup was saved first.</li>')
         bits = [f"filled {_labels(m['filled'])}"] if m["filled"] else []
         if m["timeline"]:
             bits.append(f"moved {m['timeline']} timeline entr{'y' if m['timeline'] == 1 else 'ies'}")
@@ -1971,6 +2020,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         if m.get("dropped"):
             notice += (" Kept this profile's values where both had one. The other profile had "
                        + dropped_text(m["dropped"], 120) + ". This is noted on the timeline.")
+        notice += stage_text
         notice += " A backup was saved first."
         return RedirectResponse(f"/candidates/{candidate_id}?{urlencode({'notice': notice})}", status_code=303)
 
@@ -2279,10 +2329,12 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             except Exception:  # a preview that can't be worked out never blocks the import
                 preview = None
         up_path = imports_dir() / f"{token}.csv"
-        text = importers.decode(up_path.read_bytes()) if up_path.is_file() else None
+        raw = up_path.read_bytes() if up_path.is_file() else None
+        text = importers.decode(raw) if raw is not None else None
         if preview:
             _save_lists(token, "preview", preview, text)
-        return page(request, "import.html", step="map", token=token, line_note=importers.line_note(text, len(rows)) if text else "", header=header, rows=rows[:5], total=len(rows),
+        return page(request, "import.html", step="map", token=token, line_note=importers.line_note(text, len(rows)) if text else "",
+                    encoding_note=importers.encoding_note(raw, text) if raw is not None else "", header=header, rows=rows[:5], total=len(rows),
                     mapping=mapping, targets=importers.IMPORT_TARGETS, labels=importers.TARGET_LABELS,
                     years_cols={i for i, h in enumerate(header) if mapping[i] == "note"
                                 and importers._norm_header(h) in importers._YEARS_HEADERS},
@@ -2317,7 +2369,10 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         up = _upload(form)
         if up is None:
             return page(request, "import.html", step="upload", error="That upload expired. Choose the file again.")
-        header, rows = importers.read_csv(importers.decode(up[1].read_bytes()))
+        try:
+            header, rows = importers.read_csv(importers.decode(up[1].read_bytes()))
+        except ValueError as exc:
+            return page(request, "import.html", step="upload", error=str(exc))
         return map_step(request, up[0], header, rows, _form_mapping(form, header),
                         str(form.get("source") or "CSV import"), _file_name(form.get("filename")),
                         add_stages=form.get("add_stages") == "1", move_stages=form.get("move_stages") == "1",
@@ -2333,8 +2388,13 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         if up is None:
             return page(request, "import.html", step="upload", error="That upload expired. Choose the file again.")
         token, path = up
-        file_text = importers.decode(path.read_bytes())
-        header, rows = importers.read_csv(file_text)
+        raw = path.read_bytes()
+        file_text = importers.decode(raw)
+        enc_note = importers.encoding_note(raw, file_text)
+        try:
+            header, rows = importers.read_csv(file_text)
+        except ValueError as exc:
+            return page(request, "import.html", step="upload", error=str(exc))
         mapping = _form_mapping(form, header)
         source = str(form.get("source") or "CSV import").strip()[:80] or "CSV import"
         add_stages = form.get("add_stages") == "1"
@@ -2376,7 +2436,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                     for i in result.get("new_job_ids") or [] if i in ask]
         return page(request, "import.html", step="done", result=result, token=token, private_moved=sum(counter),
                     headline=importers.result_headline(result, len(rows)),
-                    line_note=importers.line_note(file_text, len(rows)),
+                    line_note=importers.line_note(file_text, len(rows)), encoding_note=enc_note,
                     panels=importers.result_panels(result), new_jobs=new_jobs[:30],
                     closed_lines=importers.closed_job_lines(result),
                     new_skill_pairs=len({tuple(sorted((x["a"].lower(), x["b"].lower()))) for x in store.skill_lookalikes(1000)} - pairs_before))
@@ -2548,8 +2608,8 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             return back(request, error="This copy can't update itself. Download the new version from the release "
                                        "page, or run the install command again.")
         try:
-            updates.start_update(log_path=data_dir() / "update.log")
-        except OSError as exc:
+            updates.start_update(log_path=data_dir() / "update.log", tag=b["tag"])
+        except (OSError, ValueError) as exc:
             return back(request, error=f"The update could not start: {exc}")
         return back(request, notice=f"Updating to {b['version']}. Talent Search closes and opens again in about a "
                                     "minute, in a new browser tab. Your data is kept.")
@@ -2782,7 +2842,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                    omit_default=not actions.has_saved_omit(store, job_id) and not request.query_params.getlist("omit"),
                    close=actions.close_out_plan(store, job_id),
                    shown_active=actions.job_numbers(store, job_id, actions._omitted(store, job_id, omit))["active"],
-                   ask=actions.exit_interviews(store, int(ask_cancel), job_id) if ask_cancel.isdigit() else None)
+                   ask=actions.exit_interviews(store, limits.id_param(ask_cancel), job_id) if limits.id_param(ask_cancel) is not None else None)
         if is_htmx(request) and request.headers.get("HX-Target") == "add-results":
             return page(request, "_add_results.html", **ctx)
         return page(request, "job.html", **ctx)
@@ -3106,7 +3166,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                     first_stage=(store.job_stages(job_id) or [{"name": "the first stage"}])[0]["name"],
                     keep_stages=shortlist.keep_stages(store, job_id),
                     prompt=recipes.source_for_job(job, guard=site_guard.enabled(store)),
-                    choose=int(choose) if choose.isdigit() else None)
+                    choose=limits.id_param(choose))
 
     @app.post("/jobs/{job_id}/shortlist/keep-all")
     async def shortlist_keep_all(request: Request, job_id: int):
@@ -3389,11 +3449,26 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         except NotFound:
             raise HTTPException(404, "Client not found")
 
-    def client_report_or_error(c: dict[str, Any], since: str, until: str) -> tuple[dict[str, Any], str]:
+    def client_report_or_error(c: dict[str, Any], since: str, until: str,
+                               manager: str | None = None) -> tuple[dict[str, Any], str]:
         try:
-            return reports.report(store, c["key"], since or None, until or None), ""
+            return reports.report(store, c["key"], since or None, until or None, manager=manager), ""
         except ValueError as exc:
-            return reports.report(store, c["key"]), str(exc)
+            return reports.report(store, c["key"], manager=manager), str(exc)
+
+    def export_manager(request: Request) -> str | None:
+        """The hiring manager an export is for (?manager=, a manager_key; '' for jobs with no hiring manager), or None
+        for the whole client. Each manager's section on the client page links its own files, so a file never carries
+        another manager's people."""
+        if "manager" not in request.query_params:
+            return None
+        return reports.manager_key(str(request.query_params.get("manager") or ""))
+
+    def export_name(c: dict[str, Any], manager: str | None) -> str:
+        name = re.sub(r"[^A-Za-z0-9-]+", "-", c["slug"]).strip("-") or "client"
+        if manager is None:
+            return name
+        return name + "-" + (re.sub(r"[^A-Za-z0-9-]+", "-", manager).strip("-") or "no-manager")
 
     @app.get("/clients/{slug}/desk", response_class=HTMLResponse)
     def client_desk_page(request: Request, slug: str):
@@ -3540,21 +3615,24 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         return RedirectResponse(f"/clients/{c['slug']}?{urlencode({'notice': notice})}", status_code=303)
 
     @app.get("/clients/{slug}/pipeline.csv")
-    def client_csv(slug: str, since: str = "", until: str = "", out: str = ""):
+    def client_csv(request: Request, slug: str, since: str = "", until: str = "", out: str = ""):
         c = client_or_404(slug)
-        rep, _ = client_report_or_error(c, since, until)
+        manager = export_manager(request)
+        rep, _ = client_report_or_error(c, since, until, manager)
         stamp = datetime.now().strftime("%Y-%m-%d")
-        name = re.sub(r"[^A-Za-z0-9-]+", "-", c["slug"]).strip("-") or "client"
+        name = export_name(c, manager)
         return Response(reports.pipeline_csv(rep, with_out=out == "1"), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{name}-pipeline-{stamp}.csv"'})
 
     @app.get("/clients/{slug}/pipeline.xlsx")
-    def client_xlsx(slug: str, since: str = "", until: str = "", out: str = ""):
+    def client_xlsx(request: Request, slug: str, since: str = "", until: str = "", out: str = ""):
         c = client_or_404(slug)
-        rep, _ = client_report_or_error(c, since, until)
+        manager = export_manager(request)
+        rep, _ = client_report_or_error(c, since, until, manager)
         head, rows = reports.pipeline_table(rep, with_out=out == "1", typed=True)
-        name = re.sub(r"[^A-Za-z0-9-]+", "-", c["slug"]).strip("-") or "client"
-        return xlsx_response(xlsx_export.pipeline_workbook(head, rows, client=c["name"]),
+        name = export_name(c, manager)
+        who = c["name"] + (f" ({rep['manager']})" if manager is not None and rep.get("manager") else "")
+        return xlsx_response(xlsx_export.pipeline_workbook(head, rows, client=who),
                              f"{name}-pipeline-{datetime.now().strftime('%Y-%m-%d')}.xlsx")
 
     # ------------------------------------------------------- dashboard acts
@@ -3629,7 +3707,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
 
     # ------------------------------------------------- deciding and interviews
     def _ids(raw: str) -> list[int]:
-        return [int(x) for x in re.split(r"[,\s]+", raw or "") if x.isdigit()][:6]
+        return [i for i in map(limits.id_param, re.split(r"[,\s]+", raw or "")) if i is not None][:6]
 
     def _decide_back(job_id: int, error: str) -> RedirectResponse:
         """Always back to a fresh Decide form (never the page the stale form was sent from)."""
@@ -3702,7 +3780,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                 error = str(exc)
         return page(request, "loop.html", job=job, tpl=tpl, tpl_text=loops.template_text(tpl["sessions"]) if tpl else "",
                     hours=f"{tpl['hours'][0]}-{tpl['hours'][1]}" if tpl else "9-17", people=people,
-                    cand_id=int(candidate) if candidate.isdigit() else None, start=start, start_time=start_time, out=out,
+                    cand_id=limits.id_param(candidate), start=start, start_time=start_time, out=out,
                     plan=plan, plan_error=error, cz=cz or (plan or {}).get("candidate_tz") or "")
 
     @app.get("/jobs/{job_id}/loop", response_class=HTMLResponse)
@@ -4527,7 +4605,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         pg = q.get("private_page", "1")
         return page(request, "settings_tags.html", skill_rows=store.skill_lookalike_groups(30),
                     skill_groups=store.skill_alias_groups(), skill_hidden=store.hidden_skill_pairs(),
-                    private=private_tags.settings_view(store, q.get("private_q", ""), int(pg) if pg.isdigit() else 1))
+                    private=private_tags.settings_view(store, q.get("private_q", ""), limits.bounded_int(pg, 1, 1, limits.MAX_PAGE) if pg.isdigit() else 1))
 
     def render_settings(request: Request, saved: bool = False, s: dict[str, str] | None = None,
                         errors: dict[str, str] | None = None, status_code: int = 200) -> HTMLResponse:
@@ -4642,7 +4720,8 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             host = (urlsplit(os.environ.get("TYPESENSE_URL", "").strip()).hostname or "").lower()
             remote = host if host and not _loopback(host) else None
         return page(request, "privacy.html", data_folder=str(data_dir().resolve()), typesense=ts,
-                    folder_private=paths.data_dir_private(), search_remote=remote)
+                    folder_private=paths.data_dir_private(), search_remote=remote,
+                    backup_folder=str(backups_dir().resolve()), backup_days=importers.BACKUP_MAX_DAYS)
 
     @app.get("/report", response_class=HTMLResponse)
     def report_page(request: Request, where: str = ""):
@@ -4657,10 +4736,10 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
                         env_line=recipes.environment_line(), where=str(form.get("where") or ""))
         details, where = str(form.get("details") or ""), str(form.get("where") or "app")
         private = recipes.report_private(store)
-        link = recipes.issue_url(summary, details, where=where, private=private)
-        title, body = recipes.issue_text(summary, details, where=where, private=private)
-        return page(request, "report.html", link=link, summary=summary, env_line=recipes.environment_line(),
-                    where=str(form.get("where") or ""), preview_title=title, preview_body=body)
+        report = recipes.issue_report(summary, details, where=where, private=private)
+        return page(request, "report.html", link=report["url"], summary=summary, env_line=recipes.environment_line(),
+                    where=str(form.get("where") or ""), preview_title=report["title"], preview_body=report["body"],
+                    removed_line=recipes.removed_line(report["removed"]))
 
     # ----------------------------------------------------- AI app setup
     def fit_app(status: dict[str, Any] | None = None) -> str:
@@ -4689,6 +4768,7 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
             stdio_args=" ".join(integrations.mcp_launch_spec().args),
             stdio_data_dir=integrations.mcp_launch_spec().env.get("TALENT_DATA_DIR", ""),
             claude_code_command=integrations.claude_code_command(),
+            claude_code_shell=integrations.claude_code_shell(),
             skill_status=[skills.status(t) for t in skills.TARGETS],
             skill_names=skills.skill_names(),
             skills_source=str(skills.source_dir()),
@@ -4878,6 +4958,16 @@ def create_app(store: Store, search: SearchService | None = None, key: str | Non
         return page(request, "message.html", status_code=404, title="Not found",
                     message=detail if detail and detail != "Not Found" else "That page doesn't exist.")
 
+    @app.exception_handler(OverflowError)
+    async def number_too_big(request: Request, exc: OverflowError):
+        """A number in the address too big for SQLite (an id or a count typed by hand): a plain 400, never a 500.
+        The search routes clamp theirs first (limits.py); this catches any other."""
+        log.info("A number too big to use on %s: %s", request.url.path, exc)
+        if request.url.path.startswith("/api/"):
+            return JSONResponse({"detail": "A number in the request is too big."}, status_code=400)
+        return page(request, "message.html", status_code=400, title="That link isn't right",
+                    message="A number in that address is too big. Go back and try again.")
+
     @app.exception_handler(RequestValidationError)
     async def bad_request(request: Request, exc: RequestValidationError):
         """The API keeps FastAPI's 422 details. In the app window a bad id in the address is Not found."""
@@ -4979,6 +5069,16 @@ def _bad_email_fields(data: dict[str, Any], others: list[str]) -> dict[str, str]
     if wrong:
         out["other_emails"] = f"{wrong[0][:60]!r} doesn't look like an email address. Fix that line or delete it."
     return out
+
+
+def _odd_email_line(sent: Any, saved: Any) -> str:
+    """A notice (the save still goes through) when the email just saved isn't one plain address, so the page shows
+    it as text and makes no mail link of it. "" otherwise."""
+    sent = str(sent or "").strip()
+    if not sent or str(saved or "").strip().casefold() != sent.casefold() or mail_href(sent):
+        return ""
+    return (f"Saved. The email {sent[:60]!r} isn't one plain address (it has characters such as ? & % or /), so "
+            "it shows as text, not as a link to write to them. Check it.")
 
 
 def _bad_link_fields(data: dict[str, Any]) -> dict[str, str]:

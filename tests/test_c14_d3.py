@@ -37,7 +37,7 @@ def share(client, ids, **form):
 def test_share_form_warns_and_previews_each_note(store):
     job, ana, ben, cy = seed(store)
     html = local_client(store).get(f"/candidates/share?ids={ana['id']},{ben['id']}&notes=latest").text
-    assert "Notes can hold pay talk and private remarks. They go into the file as written." in html
+    assert "Notes can hold pay talk and private remarks. They go into the file as written, apart from what is taken out below." in html
     assert 'class="share-red"' in html
     assert "PRIVATE: wants 240k" in html and "Ben is calm and clear" in html
     cut = "PRIVATE: wants 240k, also interviewing at Stripe and a very long tail " + "x" * 80
@@ -109,11 +109,12 @@ def test_hm_view_not_in_play_headings_landmarks_and_title(store):
     store.add_to_pipeline(a["id"], live["id"], "Interview")
     store.add_to_pipeline(c["id"], live["id"], "Screen")
     store.add_to_pipeline(b["id"], job["id"], "Rejected")
-    html = hm(store, [a["id"], b["id"], c["id"]])
-    assert "<title>Hiring manager comparison" in html and "<h1" in html and "Hiring manager comparison</h1>" in html
+    html = hm(store, [a["id"], b["id"], c["id"]], f"&job={live['id']}")
+    assert "<title>Hiring manager comparison: Data Engineer" in html and "<h1" in html
+    assert 'Hiring manager comparison: <span id="hm-job">Data Engineer</span></h1>' in html
     assert "data-focus-here" in html.split("<h1", 1)[1].split(">", 1)[0]
-    # cycle 14 (F1): the person who is not in play is left out entirely, and the line names them
-    assert "1 person left out of this view: Sofia Lane is not in play in this job." in html
+    # cycle 20: the person not in this job is left out entirely, and the line says how many and why, never who
+    assert "1 person left out of this view: 1 is not in this job." in html and "Sofia Lane" not in html
     assert "Rejected" not in html and "Designer" not in html and "About Sofia" not in html
     assert len(re.findall(r'<h2 class="person-h">', html)) == 2
     assert "<header" in html and "<main" in html and "<footer" in html
@@ -122,7 +123,11 @@ def test_hm_view_not_in_play_headings_landmarks_and_title(store):
 def test_hm_view_hides_about_per_person(store):
     a = store.add_candidate(name="Maya Ross", about="Secret about Maya")
     b = store.add_candidate(name="Noah Park", about="Open about Noah")
+    job = store.add_job("Data Engineer", "Acme")
+    for x in (a, b):
+        store.add_to_pipeline(x["id"], job["id"], "Interview")
     html = hm(store, [a["id"], b["id"]], f"&noabout={a['id']}")
+    assert f'name="job" value="{job["id"]}"' in html  # the Hide About form keeps the job
     assert "Secret about Maya" not in html and "Open about Noah" in html and "About hidden" in html
     assert f'name="noabout" value="{a["id"]}" checked' in html
     assert f'name="noabout" value="{b["id"]}" checked' not in html

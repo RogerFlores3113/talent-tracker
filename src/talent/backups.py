@@ -21,7 +21,8 @@ NAME_RE = re.compile(r"^before-(?P<reason>[a-z0-9]+(?:-[a-z0-9]+)*?)-(?P<stamp>\
 REASONS = {"import": "Before an import", "delete": "Before a delete", "merge": "Before a merge",
            "sample-removal": "Before removing sample data", "restore": "Before a restore",
            "undo-ai": "Before undoing AI changes", "ai-session": "At the start of an AI session",
-           "session-rollback": "Before rolling back an AI session", "keep-all": "Before Keep all on Review"}
+           "session-rollback": "Before rolling back an AI session", "keep-all": "Before Keep all on Review",
+           "bulk-move": "Before moving people's stage in bulk"}
 UNDO_KEY = "last_import_undo"  # settings row: which backup undoes the newest import, and the data right after it
 LISTED = 60
 
@@ -140,13 +141,14 @@ def _put_ai_options(store: Store, mine: dict[str, Any]) -> None:
 # ------------------------------------------------------------ undo an import
 def content_digest(store: Store) -> str:
     """A fingerprint of everything the recruiter or the AI can change (not settings), in any row order.
-    Settings, the search outbox and the full-text index (virtual tables and their shadow tables) don't count."""
+    Settings, the search outbox, holds on AI sessions and the full-text index (virtual tables and their shadow tables)
+    don't count."""
     total, mod = 0, 1 << 128
     with store._lock:
         rows = store._conn.execute(
             "SELECT name, coalesce(sql, '') FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").fetchall()
         virtual = [n for n, sql in rows if sql.upper().startswith("CREATE VIRTUAL TABLE")]
-        skip = {"settings", "search_outbox", *virtual}
+        skip = {"settings", "search_outbox", "ai_taint", *virtual}  # ai_taint: a hold on an AI session, not data
         tables = sorted(n for n, _ in rows if n not in skip and not any(n.startswith(v + "_") for v in virtual))
         for table in tables:
             for row in store._conn.execute(f'SELECT * FROM "{table}"'):
