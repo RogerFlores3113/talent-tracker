@@ -1,0 +1,40 @@
+{
+  "id": "product-designer",
+  "role_family": "design",
+  "seniority": "senior",
+  "job": {
+    "title": "Senior Product Designer, Design Systems",
+    "company": "Cobalt Field",
+    "location": "Austin, TX or remote (US)",
+    "description": "Cobalt Field (a fictional B2B analytics company) is hiring a Senior Product Designer to own its design system.\n\nMust have:\n- 5+ years of product design\n- Has built or run a design system (components, tokens, documentation)\n- A public portfolio or case studies\n- Based in the US\n\nNice to have:\n- Figma variables and tokens expertise, works closely with engineers\n- Talks or writing about design systems\n- Data-heavy B2B products\n\nAustin office or remote in the US."
+  },
+  "must_haves": [
+    "5+ years of product design",
+    "Built or ran a design system",
+    "Public portfolio or case studies",
+    "Based in the US"
+  ],
+  "nice_to_haves": ["Figma variables or tokens", "Talks or writing on design systems", "B2B or data-heavy products"],
+  "request": "/find-talent Senior Product Designer, Design Systems. Just 6 people, quality over quantity. Put their portfolio link on each one and tell me which case study to look at.",
+  "requested_count": 6,
+  "recruiter_instructions": [
+    "Return about 6 people (quality over quantity)",
+    "Every person has a portfolio link",
+    "Name the case study to look at for each person"
+  ],
+  "site_guard": false,
+  "seed": {
+    "saved": [
+      {"name": "Evander Lisle-Marchetti", "title": "Lead Product Designer, Design System", "company": "Quarrystone Analytics", "location": "Austin, TX",
+       "about": "Seven years of product design. Built and documents the Quarry design system: tokens in Figma variables, 60 components, adoption across four product teams.",
+       "tags": ["design systems", "Figma", "tokens"], "website": "https://example.org/evander-lisle-marchetti-eval"},
+      {"name": "Winifred Ashcombe", "title": "Accountant", "company": "Ledgerline CPAs", "location": "Boise, ID",
+       "about": "CPA handling small-business tax returns.", "tags": ["accounting"], "website": "https://example.org/winifred-ashcombe-eval"}
+    ],
+    "passed": [
+      {"name": "Galen Ferreira-Thorne", "linkedin_url": "https://www.linkedin.com/in/galen-ferreira-thorne-eval/",
+       "title": "Product Designer", "company": "Sundial", "fit": "Design system work", "reason": "Portfolio is mostly brand work"}
+    ],
+    "existing_fit": "Evander Lisle-Marchetti"
+  }
+}

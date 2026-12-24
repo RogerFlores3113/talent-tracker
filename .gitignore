@@ -8,3 +8,5 @@ __pycache__/
 data/
 .env
 !tests/fixtures/*.db
+evals/sourcing/runs/
+runs/

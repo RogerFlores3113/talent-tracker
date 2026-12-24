@@ -1,0 +1,41 @@
+{
+  "id": "frontend-newgrad",
+  "role_family": "engineering",
+  "seniority": "entry",
+  "job": {
+    "title": "Frontend Engineer (New Grad)",
+    "company": "Pinecrest Health",
+    "location": "New York, NY",
+    "description": "Pinecrest Health (a fictional patient-scheduling company) is hiring early-career frontend engineers in New York City.\n\nMust have:\n- 0 to 2 years of professional experience (new grads, bootcamp grads and career changers welcome)\n- React and TypeScript\n- Shipped projects we can look at: portfolio, GitHub or live sites\n\nNice to have:\n- Web accessibility (WCAG, screen reader testing)\n- Design sense, CSS skill\n- Health tech interest\n\nOn site in New York three days a week."
+  },
+  "must_haves": [
+    "Early career: 0 to 2 years of professional experience",
+    "React and TypeScript",
+    "Public projects to look at (portfolio, GitHub or live site)",
+    "In or near New York City, or clearly open to it"
+  ],
+  "nice_to_haves": ["Accessibility work", "Strong CSS or design sense", "Health tech interest"],
+  "request": "/find-talent Frontend Engineer (New Grad). Get me 10 people in or near NYC. Every person needs a portfolio or GitHub link I can click.",
+  "requested_count": 10,
+  "recruiter_instructions": [
+    "Return about 10 people",
+    "Only people in or near New York City",
+    "Every person has a portfolio or GitHub link"
+  ],
+  "site_guard": false,
+  "seed": {
+    "saved": [
+      {"name": "Juniper Okonkwo-Liddell", "title": "Frontend Developer", "company": "Freelance", "location": "Brooklyn, NY",
+       "about": "Bootcamp graduate (2025) building React and TypeScript sites for small businesses. Cares about accessible forms and color contrast.",
+       "tags": ["React", "TypeScript", "accessibility"], "linkedin_url": "https://www.linkedin.com/in/juniper-okonkwo-liddell-eval/"},
+      {"name": "Hollis Grantwood", "title": "VP Engineering", "company": "Bramble Insurance", "location": "Chicago, IL",
+       "about": "Engineering executive with 20 years leading platform teams.", "tags": ["leadership"],
+       "linkedin_url": "https://www.linkedin.com/in/hollis-grantwood-eval/"}
+    ],
+    "passed": [
+      {"name": "Seraphina Dunmore-Ito", "linkedin_url": "https://www.linkedin.com/in/seraphina-dunmore-ito-eval/",
+       "title": "Junior Frontend Engineer", "company": "Kitewise", "fit": "React portfolio", "reason": "Wants fully remote"}
+    ],
+    "existing_fit": "Juniper Okonkwo-Liddell"
+  }
+}

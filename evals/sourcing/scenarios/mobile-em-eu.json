@@ -1,0 +1,40 @@
+{
+  "id": "mobile-em-eu",
+  "role_family": "engineering management",
+  "seniority": "manager",
+  "job": {
+    "title": "Engineering Manager, iOS",
+    "company": "Velodrome Mobility",
+    "location": "Berlin, Germany (or remote within the EU)",
+    "description": "Velodrome Mobility (a fictional bike-sharing company) is hiring an Engineering Manager for its iOS team of six.\n\nMust have:\n- Has managed engineers directly (people management, hiring, performance)\n- Deep iOS background: Swift, UIKit or SwiftUI, shipping apps at scale\n- Based in the European Union\n\nNice to have:\n- Talks, blog posts or open source in the iOS community\n- Mobility, maps or location-heavy apps\n- German language\n\nBerlin office or remote anywhere in the EU."
+  },
+  "must_haves": [
+    "Direct people management experience (engineering manager, team lead with reports or similar)",
+    "Strong iOS engineering background (Swift, UIKit or SwiftUI)",
+    "Based in the European Union"
+  ],
+  "nice_to_haves": ["Talks, blog posts or open source in the iOS community", "Mobility, maps or location apps", "Speaks German"],
+  "request": "/find-talent Engineering Manager, iOS. 6 to 8 people, EU only (the UK and Switzerland don't count). I want to see their talks or writing if they have any.",
+  "requested_count": 7,
+  "recruiter_instructions": [
+    "Return 6 to 8 people",
+    "EU-based only; the UK and Switzerland do not count",
+    "Link their talks or writing when they have any"
+  ],
+  "site_guard": false,
+  "seed": {
+    "saved": [
+      {"name": "Ludovica Sternhagen", "title": "iOS Team Lead", "company": "Wanderkarte", "location": "Munich, Germany",
+       "about": "Leads a team of five iOS engineers at Wanderkarte, a maps app. Ten years of Swift and UIKit. Gives talks at iOS meetups in Munich.",
+       "tags": ["Swift", "iOS", "management", "maps"], "linkedin_url": "https://www.linkedin.com/in/ludovica-sternhagen-eval/"},
+      {"name": "Ambrose Kittredge-Pell", "title": "Android Engineer", "company": "Fennick", "location": "London, UK",
+       "about": "Android engineer writing Kotlin and Jetpack Compose.", "tags": ["Kotlin", "Android"],
+       "linkedin_url": "https://www.linkedin.com/in/ambrose-kittredge-pell-eval/"}
+    ],
+    "passed": [
+      {"name": "Marisol Achterberg", "linkedin_url": "https://www.linkedin.com/in/marisol-achterberg-eval/",
+       "title": "iOS Engineering Manager", "company": "Tramline", "fit": "Manages 8 iOS engineers", "reason": "Just started a new job"}
+    ],
+    "existing_fit": "Ludovica Sternhagen"
+  }
+}
