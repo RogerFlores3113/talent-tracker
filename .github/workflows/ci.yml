@@ -7,10 +7,16 @@ name: CI
   pull_request:
     branches: [main]
 
+# Read-only by default. Only the release job, which runs on a tag push, may write (it publishes the release).
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -51,7 +57,7 @@ jobs:
             mcp_exe: "dist/Talent Search/talent-search"
     timeout-minutes: 20
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5

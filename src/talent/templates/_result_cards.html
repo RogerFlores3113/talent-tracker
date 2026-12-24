@@ -13,9 +13,9 @@
       {% if h.snippet %}<div class="snip">{{ h.snippet | snippet | safe }}</div>
       {% elif c.about and not h.reason %}<div class="snip">{{ c.about[:180] }}{{ '…' if c.about | length > 180 }}</div>{% endif %}
       {{ chips(c.tags[:8], link=False) }}
-      {% if (c.linkedin_url or '').startswith('http') or (c.website or '').startswith('http') %}<div class="card-links">
-        {% if (c.linkedin_url or '').startswith('http') %}<a href="{{ c.linkedin_url }}" target="_blank" rel="noopener noreferrer">{{ c.linkedin_url | profile_label }}<span class="sr-only"> for {{ c.name }} (opens in a new tab)</span></a>{% endif %}
-        {% if (c.website or '').startswith('http') %}<a href="{{ c.website }}" target="_blank" rel="noopener noreferrer">Website<span class="sr-only"> for {{ c.name }} (opens in a new tab)</span></a>{% endif %}
+      {% if c.linkedin_url | web_href or c.website | web_href %}<div class="card-links">
+        {% if c.linkedin_url | web_href %}<a href="{{ c.linkedin_url | web_href }}" target="_blank" rel="noopener noreferrer">{{ c.linkedin_url | profile_label }}<span class="sr-only"> for {{ c.name }} (opens in a new tab)</span></a>{% endif %}
+        {% if c.website | web_href %}<a href="{{ c.website | web_href }}" target="_blank" rel="noopener noreferrer">Website<span class="sr-only"> for {{ c.name }} (opens in a new tab)</span></a>{% endif %}
       </div>{% endif %}
     </div>
   </li>

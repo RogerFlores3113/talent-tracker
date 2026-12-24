@@ -480,18 +480,42 @@ def lmstudio_connected(path: Path | None = None) -> bool:
 
 
 # ------------------------------------------------------------------ Claude Code
+# A word PowerShell passes on as it is, unquoted: no spaces, quotes, $, backtick, comma, semicolon, braces, @ etc.
+_PS_BARE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_+=:./\\-]*|--?[A-Za-z][A-Za-z0-9-]*")
+# PowerShell takes the curly quotes as single quotes too, so each is doubled inside a single-quoted word.
+_PS_QUOTES = "'\u2018\u2019\u201a\u201b"
+
+
+def powershell_quote(word: str) -> str:
+    """One word for a PowerShell command line: as it is when that is safe, else in single quotes (nothing inside
+    single quotes is expanded; a quote is written twice). '--' is quoted too, as Windows PowerShell 5.1 drops a
+    bare '--' on its way to a program."""
+    if word and word != "--" and _PS_BARE.fullmatch(word):
+        return word
+    return "'" + "".join(ch * 2 if ch in _PS_QUOTES else ch for ch in word) + "'"
+
+
 def claude_code_command(spec: LaunchSpec | None = None, windows: bool | None = None) -> str:
     """The one terminal command that adds our MCP server to Claude Code for every project (user scope).
 
+    The server name comes before the --env pairs: --env takes any number of values and would read the name as
+    one more (Claude Code then answers "Invalid environment variable format"). Quoted for the shell the person
+    pastes it into: POSIX shells on Mac and Linux, PowerShell on Windows.
+
     Claude Code keeps its own MCP list and reads no file we could safely write, so the person runs this once."""
     spec = spec or mcp_launch_spec()
-    parts = ["claude", "mcp", "add", "--transport", "stdio", "--scope", "user"]
+    parts = ["claude", "mcp", "add", "--transport", "stdio", "--scope", "user", SERVER_KEY]
     for k, v in spec.env.items():
         parts += ["--env", f"{k}={v}"]
-    parts += [SERVER_KEY, "--", spec.command, *spec.args]
+    parts += ["--", spec.command, *spec.args]
     if sys.platform == "win32" if windows is None else windows:
-        return subprocess.list2cmdline(parts)
+        return " ".join(powershell_quote(p) for p in parts)
     return shlex.join(parts)
+
+
+def claude_code_shell(windows: bool | None = None) -> str:
+    """Where the Claude Code command is pasted, as the Connect page says it."""
+    return "PowerShell" if (sys.platform == "win32" if windows is None else windows) else "a terminal"
 
 
 # ------------------------------------------------------------------ Codex
@@ -942,18 +966,51 @@ def repair_if_packaged() -> list[str]:
     return repair_stale_entries() if is_frozen() else []
 
 
-def connect_if_missing() -> list[str]:
-    """Startup, packaged app only: add our entry to Claude Desktop and Codex when the app is installed and has
-    none. An existing entry is never touched and nothing is restarted. Returns the apps connected."""
-    if not is_frozen():
-        return []
-    done: list[str] = []
+FOUND_APPS = ("Claude Desktop", "Codex")
+
+
+def connect_found() -> list[dict[str, Any]]:
+    """The explicit "connect what is installed" step (talent connect-found, which the installer runs unless told
+    --no-connect): add our entry to Claude Desktop and Codex where the app is installed and has none. The app
+    never calls this on its own. An existing entry is never touched and nothing is restarted. One result per app:
+    {"app", "status": connected | already | not_installed | failed, "path", "problem"}."""
+    out: list[dict[str, Any]] = []
     for label, path_fn, entry_fn, writer in (("Claude Desktop", claude_config_path, _json_entry, connect_claude),
                                              ("Codex", codex_config_path, _codex_entry, connect_codex)):
+        path: Path | None = None
         try:
             path = path_fn()
-            if path.parent.is_dir() and entry_fn(path) is None and writer(path).get("ok"):
-                done.append(label)
-        except Exception:  # starting the app must never fail because of this
-            continue
-    return done
+            if not path.parent.is_dir():
+                status, problem = "not_installed", ""
+            elif entry_fn(path) is not None:
+                status, problem = "already", ""
+            else:
+                result = writer(path)
+                status = "connected" if result.get("ok") else "failed"
+                problem = "" if result.get("ok") else str(result.get("problem") or result.get("message") or "")
+        except Exception as exc:  # one app failing never stops the other
+            log_failure(exc)
+            status, problem = "failed", friendly_error(exc)
+        out.append({"app": label, "status": status, "path": str(path) if path else "", "problem": problem})
+    return out
+
+
+def found_lines(results: list[dict[str, Any]]) -> list[str]:
+    """What connect-found prints: plainly which apps it connected, and which it left alone and why."""
+    lines = []
+    for r in results:
+        if r["status"] == "connected":
+            lines.append(f"Connected {r['app']} to Talent Search (added its entry to {r['path']}).")
+        elif r["status"] == "already":
+            lines.append(f"{r['app']} already had Talent Search, so it was left as it was.")
+        elif r["status"] == "failed":
+            lines.append(f"Could not connect {r['app']}: {r['problem'] or 'something went wrong'}")
+        else:
+            lines.append(f"{r['app']} is not installed here, so it was not connected.")
+    done = [r["app"] for r in results if r["status"] == "connected"]
+    if done:
+        lines.append("Connected: " + " and ".join(done) + ". Quit and reopen "
+                     + ("it" if len(done) == 1 else "them") + " to load Talent Search.")
+    else:
+        lines.append("No AI app was connected. Open Talent Search and press Connect when you want to.")
+    return lines

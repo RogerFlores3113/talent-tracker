@@ -42,8 +42,14 @@ If this repository is already cloned on the computer, run the local script inste
 (Windows; this only applies to this one script run).
 
 The script downloads the latest release for this computer, checks it against
-`SHA256SUMS.txt`, installs it, and opens Talent Search. Add `--no-open` (`-NoOpen` on
-Windows) only if the person does not want the app to open.
+`SHA256SUMS.txt`, installs it, connects Claude Desktop and Codex if they are installed
+and don't have Talent Search yet, and opens Talent Search. It prints which apps it
+connected. Add `--no-open` (`-NoOpen` on Windows) only if the person does not want the
+app to open. If the person does not want any AI app connected by the installer, add
+`--no-connect`: `curl -fsSL ... | sh -s -- --no-connect` (macOS, Linux), or run
+`$env:TALENT_NO_CONNECT = '1'` in the same PowerShell window before the one-liner
+(Windows; `-NoConnect` when running the local `install.ps1`). The app itself never
+connects an AI app on its own.
 
 Where it installs:
 
@@ -65,7 +71,14 @@ The script prints "Download verified", then "Installed to ...", then a closing m
 and exits with status 0. Talent Search opens in the person's web browser at
 `http://127.0.0.1:8765`.
 
-Then tell the person, in plain words: "Talent Search is installed and open in your
+If the script printed "Connected: Claude Desktop" (or "Connected: Claude Desktop and
+Codex"), tell the person, in plain words: "Talent Search is installed and connected to
+Claude Desktop. Quit Claude Desktop fully and open it again so it loads Talent Search."
+Warn them that this chat may close when they quit, and they can come back to it
+afterwards. If it connected only Codex, tell them to quit and reopen Codex, then go on
+below for Claude.
+
+Otherwise tell the person, in plain words: "Talent Search is installed and open in your
 browser. Press **Connect Claude**." That button is in the Talent Search window that just
 opened (Codex and other apps have their own Connect button on the same page). It links
 the app to Claude, and that is the whole setup: the Talent Search skills come with the

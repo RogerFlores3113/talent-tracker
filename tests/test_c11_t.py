@@ -245,9 +245,7 @@ def test_plan_loop_uses_the_saved_zone_and_an_offset_start(store):
     from talent import reports
     srv, jid, cid = _loop_world(store)
     reports.save_user_zone(store, "America/Los_Angeles")
-    day = date.today() + timedelta(days=2)  # a future weekday, so the planner never skips a start that has passed
-    while day.weekday() >= 5:
-        day += timedelta(days=1)
+    day = date(2031, 11, 11)  # a far-future Tuesday that is no holiday, so the planner never moves the start
     res = call(srv, "plan_loop", job_id=jid, candidate_id=cid, start=f"{day.isoformat()}T10:00:00-08:00")
     out = text(res)
     assert "Times are in America/Los_Angeles (the time zone saved in Settings)" in out

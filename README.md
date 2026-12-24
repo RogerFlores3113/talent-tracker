@@ -114,6 +114,14 @@ for malware" window that the manual download below shows. Add `--no-open` (`-NoO
 Windows) to install without opening it. You can read the scripts first:
 [install.sh](install.sh) and [install.ps1](install.ps1).
 
+The script also connects Claude Desktop and Codex if they are installed and don't have
+Talent Search yet, and prints which apps it connected (quit and reopen those apps so they
+load it). To skip that, add `--no-connect`: `curl -fsSL ... | sh -s -- --no-connect`
+on Mac or Linux, or run `$env:TALENT_NO_CONNECT = '1'` before the one-liner on Windows
+(`-NoConnect` when you run `install.ps1` yourself). Talent Search itself never connects
+an AI app on its own: without the script, nothing is connected until you press
+**Connect** in the app.
+
 ### 3. Download it yourself
 
 Get the file for your computer from the
@@ -147,9 +155,10 @@ cd "Talent Search"
 
 ## Connect Claude
 
-Talent Search opens in your web browser. One button there finishes the setup: press
+Talent Search opens in your web browser. Unless the install script already connected
+Claude Desktop (it says so when it does), one button there finishes the setup: press
 **Connect Claude** (Codex, LM Studio and other apps have their own button on the same
-page). On Mac and Windows it quits and reopens Claude Desktop for you so the link takes
+page). The app connects nothing until you press it. On Mac and Windows it quits and reopens Claude Desktop for you so the link takes
 effect (save your work there first). Linux has no restart: reopen
 Claude Desktop yourself. The skills come with the connection, so there is nothing else
 to add.
@@ -316,6 +325,13 @@ version number, and anything else leaves only through an AI app you use or a bug
 disk encryption (FileVault, BitLocker or LUKS) if the computer holds anything sensitive. The app
 only listens on your own computer (127.0.0.1) and has no accounts.
 
+**Backups and deleted people.** The app makes automatic backups in the `backups` folder inside the
+data folder, before imports, deletes, merges and an AI session's first change. A person you delete
+stays in those backups for up to 30 days: backups older than that are removed when a new backup is
+made and when the app starts (the newest backup is always kept). To remove them now, press
+**Settings > Automatic backups > Delete old backups**, or quit the app and delete the files in the
+`backups` folder.
+
 **What the app does not do.** No telemetry, no analytics, no crash reporting. The app never calls
 an AI service by itself.
 
@@ -324,19 +340,21 @@ an AI service by itself.
 1. **The update check.** When it starts, and every 6 hours after, the app asks GitHub for the
    latest release. GitHub sees your IP address and the app version. Turn it off in **Settings**.
 2. **Your AI app.** When you connect Claude Desktop, ChatGPT desktop or Codex, whatever the AI
-   reads from Talent Search (names, emails, notes, offers) goes to that AI provider, under your
-   own account and their terms. LM Studio runs on your computer, so it stays here. On first
-   launch, the downloaded app adds itself to Claude Desktop and Codex if they are installed; remove
-   it there (see above) if you don't want that. The bundled AI
-   skills may also ask your AI app to search the web, using job titles, skills and locations.
+   reads from Talent Search (names, contact details, notes, work history, offer terms) goes to that
+   AI provider, under your own account and their terms. LM Studio runs on your computer, so it stays here. The app never
+   connects an AI app on its own: you press Connect, or the installer connects Claude Desktop and
+   Codex where they are installed and says so (skip it with `--no-connect`). The research prompts
+   and bundled AI skills also ask your AI app to search the web, sending job titles, skills,
+   locations and saved profile links to its web search.
 3. **Bug reports.** Nothing is sent unless you open the prefilled GitHub issue and press Submit.
    Before that, the app takes emails, phone numbers, links, saved people's names, job titles,
    client and company names, note text, your username in file paths, keys and tokens, and AI
    message contents out of the logs. It shows you exactly what will be sent.
 4. **Typesense (optional).** Off unless you set it up yourself.
 
-The app has its own **Privacy** page (open it from the footer). A fuller Data Protection Notice is
-coming.
+The app has its own **Privacy** page (open it from the footer). The full
+[Data Protection Notice](docs/PRIVACY.md) covers what the app keeps, every way data can leave,
+backups, deleting data and who to ask.
 
 ## For developers
 
@@ -361,4 +379,5 @@ problem** page), so the report is scrubbed of your data before it goes anywhere.
 
 ## License
 
-Talent Search is free to use. License: to be confirmed.
+Talent Search is free to download and use, and there is no plan to charge for it. See the
+[Data Protection Notice](docs/PRIVACY.md) for how it handles your data.

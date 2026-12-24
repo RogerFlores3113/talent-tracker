@@ -45,7 +45,7 @@ function cmpRows(d,picks,fin){
  return rows.filter(r=>!gone.has(r[0]))}
 function cmpRemove(d,p,opts,btn){
  const rest=d.people.filter(x=>x.id!==p.id).map(x=>x.id);
- const args={candidate_ids:rest};if(d.highlight&&d.highlight.length)args.highlight=cmpPicks(d).map(x=>x.skill+":"+x.color);
+ const args={candidate_ids:rest};if(d.highlight&&d.highlight.length)args.highlight=cmpPicks(d).map(x=>x.skill+":"+x.color);if(Number.isInteger(d.job_id))args.job_id=d.job_id;
  btn.disabled=true;announce("Removing "+p.name+".");
  callTool("compare_candidates",args).then(r=>{const nd=r&&r.structuredContent;
   if(r&&r.isError||!nd||!Array.isArray(nd.people)){btn.disabled=false;announce(said(r)||"Couldn't update the comparison.");return}

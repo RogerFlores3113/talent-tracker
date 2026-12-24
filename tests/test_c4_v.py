@@ -165,26 +165,28 @@ def test_more_hires_than_openings_is_said_and_flagged(store):
     assert res.structuredContent["overfilled"][0]["over"] == 1 and "over by 1" in res.content[-1].text
 
 
-# ------------------------------------------------------ 5. booked interviews show
-def test_a_booked_interview_shows_though_the_person_is_still_in_sourced(store):
+# ------------------------------------------------------ 5. booked interviews in a left-out stage
+# Cycle 21 (product owner's decision): someone in a stage the update leaves out is not named in it, an interview
+# booked or not, so an agency never tells a client about people it hasn't put forward. The recruiter is told apart.
+def test_a_booked_interview_in_sourced_stays_out_and_the_recruiter_is_told(store):
     be, ana, bo = _agency(store)
     store.log(bo, "interview", "HM screen", at=_soon(), job_id=be["id"])
     rep = reports.report(store, "acme")
-    assert [u["name"] for u in rep["upcoming"]] == ["Bo Li"]
-    assert rep["not_shown"] == {} and rep["in_play"] == 1  # counted nowhere, named only with the interview
+    assert rep["upcoming"] == []
+    assert rep["not_shown"] == {"Sourced": 1} and rep["in_play"] == 1
     out = reports.report_text(rep)
-    assert "Upcoming interviews:" in out and "Bo Li (Backend Engineer)" in out and "to Sourced" not in out
-    assert any("Bo Li (Sourced, Backend Engineer)" in n for n in reports.recruiter_notes(rep))
-    # status_digest and job_pipeline list them too, and count them.
+    assert "Bo Li" not in out and "Upcoming interviews:" not in out
+    assert any("Bo Li (Sourced, Backend Engineer)" in n and "Left out though an interview is booked" in n
+               for n in reports.recruiter_notes(rep))
     digest = actions.status_digest(store, "acme")
-    assert "Sourced (1): Bo Li" in digest and "Next interviews:" in digest and "- Bo Li:" in digest
-    assert "2 candidates in process" in digest
+    assert "Bo Li" not in digest and "1 candidate in process" in digest
     note = actions.hidden_note(store, be["id"])
-    assert "Not shown" not in note and "interview is booked: Bo Li (Sourced)" in note
+    assert note.startswith("Not shown: Sourced (1)") and "left out though an interview is booked: Bo Li (Sourced)" in note
     server = build_server(store)
     res = call(server, "status_digest", company="acme")
-    assert "Bo Li" in res.content[0].text and "interview is booked" in res.content[1].text
-    assert "Bo Li" in call(server, "job_pipeline", job_id=be["id"]).content[0].text
+    assert "Bo Li" not in res.content[0].text and "interview is booked" in res.content[1].text
+    pipe = call(server, "job_pipeline", job_id=be["id"])
+    assert "Bo Li" not in pipe.content[0].text and "leaves them out" in "\n".join(c.text for c in pipe.content[1:])
 
 
 def test_without_a_booking_sourced_people_stay_out_of_the_digest(store):

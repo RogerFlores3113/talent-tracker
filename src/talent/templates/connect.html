@@ -70,6 +70,7 @@
 <p class="fine crumbs"><a href="/settings">Settings</a> /</p>
 <div class="page-head"><h1>Connect your AI app</h1></div>
 {% include "_site_note.html" %}
+<p class="fine" id="connect-data-note"><strong>What your AI app sends on.</strong> Whatever your AI app reads from Talent Search (names, contact details, notes, work history, offer terms) goes to that AI app's provider under its terms. The research prompts and skills also send job titles, skills, locations and saved profile links to your AI app's web search. A local model in LM Studio keeps it on your computer. <a href="/privacy">Privacy</a></p>
 
 <div class="connect-grid" id="chooser">
 {{ claude_panel() }}
@@ -95,7 +96,7 @@
     <p>Claude Code is Claude for a terminal or code editor.</p>
     <details id="claude-code-steps">
     <summary>Show the steps</summary>
-    <p>Paste this into a terminal and press Enter. It works in every folder you open Claude Code in.</p>
+    <p>Paste this into {{ claude_code_shell or "a terminal" }} and press Enter. It works in every folder you open Claude Code in.</p>
     <pre class="code wrap" id="claude-code-cmd">{{ claude_code_command }}</pre>
     <p><button class="btn" type="button" data-copy-from="claude-code-cmd" aria-label="Copy Claude Code command">Copy</button></p>
     <p class="fine">Its skills come with the connection.</p>

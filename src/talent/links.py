@@ -167,3 +167,54 @@ def labels_json() -> str:
     """LINK_LABELS as JSON, for a view that names links the same way link_label does (match a host, or a
     parent of it, and fall back to "Portfolio")."""
     return json.dumps(LINK_LABELS, separators=(",", ":"))
+
+
+# ------------------------------------------------------------------------------------- links built when a page shows
+# A saved value is checked again each time it is shown, not only when it was saved: an older row, an import or another
+# program may have written it. Only these become links; anything else is shown as plain text.
+_UNSAFE_IN_URL = re.compile(r"[\s\x00-\x1f\x7f<>\"'`\\]")
+_PLAIN_EMAIL = re.compile(r"^[^@\s?&%,;<>()\[\]\"'`\\/:]+@[^@\s?&%,;<>()\[\]\"'`\\/:]+$")
+_PLAIN_PHONE = re.compile(r"^[0-9 +\-().]+$")
+
+
+def web_href(url: Any) -> str:
+    """The address itself when it is a plain http or https web address with a host, else "". Anything else
+    (javascript:, data:, file:, mailto:, an address with spaces or quotes in it) is shown as text, never as a link."""
+    if not isinstance(url, str):
+        return ""
+    u = url.strip()
+    if not u or _UNSAFE_IN_URL.search(u):
+        return ""
+    try:
+        p = urlsplit(u)
+        host = p.hostname
+    except ValueError:
+        return ""
+    if p.scheme.lower() not in ("http", "https") or not host:
+        return ""
+    return u
+
+
+def mail_href(addr: Any) -> str:
+    """'mailto:' and the address, only for one plain address (one @, no ?, &, %, spaces, commas, angle brackets or
+    new lines), so a saved value can never add a Cc, a subject or a body to the mail it opens. Else ""."""
+    if not isinstance(addr, str):
+        return ""
+    a = addr.strip()
+    if not a or len(a) > 254 or not _PLAIN_EMAIL.match(a) or _UNSAFE_IN_URL.search(a):
+        return ""
+    return "mailto:" + a
+
+
+def tel_href(phone: Any) -> str:
+    """'tel:' and the number's digits (a leading + kept), only when the saved value holds nothing but digits,
+    spaces and + - ( ) . Else ""."""
+    if not isinstance(phone, str):
+        phone = "" if phone is None else str(phone)
+    p = phone.strip()
+    if not p or len(p) > 40 or not _PLAIN_PHONE.match(p):
+        return ""
+    digits = re.sub(r"[^\d]", "", p)
+    if not digits:
+        return ""
+    return "tel:" + ("+" if p.startswith("+") else "") + digits

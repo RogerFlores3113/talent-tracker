@@ -85,7 +85,8 @@ def test_an_ai_move_out_is_held_and_undoing_it_drops_the_hold(store):
     aid = _ai_move(store, ana, be["id"], "Client passed")
     rep = reports.report(store, "acme")
     assert "Ana Ruiz to Client passed" not in reports.report_text(rep) and rep["held"]
-    assert rep["stand"]["submitted"] == 2  # she reads as still Submitted
+    assert rep["stand"]["submitted"] == 1  # cycle 20: a pending move out counts as ended, she isn't listed
+    assert "Ana Ruiz" not in reports.report_text(rep)
     store.undo_ai_action(aid)
     rep = reports.report(store, "acme")
     assert rep["held"] == [] and rep["ai_moves"] == []
@@ -163,12 +164,12 @@ def test_the_manager_update_has_interview_results_and_a_loop_on_one_line(store):
     store.update_interview(moved["id"], at=(day + timedelta(days=2)).isoformat())  # one session moved later
     rep = reports.report(store, "lumen health", manager="priya natarajan")
     out = reports.report_text(rep)
-    assert "Interview results:\n- Mei Lin Zhao passed Hiring manager screen (" in out
+    assert "Interview results:\n- Mei Lin Zhao passed the interview (" in out  # cycle 20: no free text
     loop = [line for line in out.splitlines() if line.startswith("- Jordan Ellis")]
-    assert len(loop) == 1 and loop[0].startswith("- Jordan Ellis (Data Scientist): onsite, 4 sessions, ")
+    assert len(loop) == 1 and loop[0].startswith("- Jordan Ellis (Data Scientist): Onsite, 4 sessions, ")
     assert " and " in loop[0]  # two days
     res = call(build_server(store), "client_report", client="lumen", hiring_manager="priya")
-    assert "Mei Lin Zhao passed Hiring manager screen" in res.content[0].text
+    assert "Mei Lin Zhao passed the interview" in res.content[0].text
     assert out.startswith("Hiring update, Lumen Health, ")  # in-house: no "for Priya" sent to Priya
 
 

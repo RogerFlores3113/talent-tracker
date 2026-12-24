@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import io
+import logging
 import os
 import re
 import sqlite3
@@ -136,6 +137,15 @@ TARGET_GROUPS = (
 )
 
 
+log = logging.getLogger(__name__)
+
+
+def _log_row_error(row: Any, what: str, exc: BaseException) -> None:
+    """A row's failure in app.log: the row number and the error's type only. Never the error's own text, which can
+    hold the row's names, emails or cell values (those stay on screen, in the import's results)."""
+    log.warning("Import row %s: %s (%s)", row if str(row).isdigit() else "?", what, type(exc).__name__)
+
+
 def target_groups() -> list[tuple[str, list[str]]]:
     """(group name, targets) for the mapping dropdown's optgroups, in IMPORT_TARGETS' terms. "" (skip) is not in one."""
     named = {t for _, ts in TARGET_GROUPS for t in ts}
@@ -145,6 +155,9 @@ def target_groups() -> list[tuple[str, list[str]]]:
 
 
 BACKUPS_KEPT = 10
+# Automatic backups older than this are removed whenever backups are pruned and when the app starts (the newest one
+# is always kept), so a person deleted here is gone from the backups too after at most this many days.
+BACKUP_MAX_DAYS = 30
 
 _RELATIVE_DATE = re.compile(
     r"^(?:today|tonight|now|yesterday|tomorrow|(?:last|next|this) \w+|(?:a|an|\d+|a few|few) "
@@ -153,13 +166,109 @@ _RELATIVE_DATE = re.compile(
     r"(?:,?\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?(?:\s+[a-z/_]+)?)?$", re.I)  # 'yesterday 3pm CT'
 
 
-def decode(data: bytes) -> str:
-    for enc in ("utf-8-sig", "cp1252", "latin-1"):
+_BOM = b"\xef\xbb\xbf"
+
+
+def _windows_text(data: bytes) -> str:
+    """Bytes that aren't UTF-8, read as Windows text (cp1252), or as latin-1 where cp1252 has no character."""
+    try:
+        return data.decode("cp1252")
+    except UnicodeDecodeError:
+        return data.decode("latin-1")
+
+
+# Byte order marks of files saved as UTF-32 or UTF-16 (Excel's "Unicode Text" is UTF-16 LE with tabs). The
+# UTF-32 marks go first: UTF-32 LE starts with the UTF-16 LE mark.
+_WIDE_BOMS = ((b"\xff\xfe\x00\x00", "utf-32-le", "UTF-32"), (b"\x00\x00\xfe\xff", "utf-32-be", "UTF-32"),
+              (b"\xff\xfe", "utf-16-le", "UTF-16"), (b"\xfe\xff", "utf-16-be", "UTF-16"))
+_BARE_CR = re.compile(r"\r(?!\n)")
+_BARE_CR_BYTES = re.compile(rb"\r(?!\n)")
+
+
+def _line_ends(text: str) -> str:
+    """Old Mac line ends (a bare CR) as "\n", when they are how this file ends its lines (more bare CRs than
+    "\n"), so csv reads rows instead of one long line. Windows (CRLF) and Unix files come back as they were."""
+    if "\r" not in text:
+        return text
+    bare = len(_BARE_CR.findall(text))
+    return _BARE_CR.sub("\n", text) if bare > text.count("\n") else text
+
+
+def decode_info(data: bytes) -> tuple[str, dict[str, Any]]:
+    """The file's text, and how it was read: {"windows": "none" | "all" | "lines", "lines": [line numbers read as
+    Windows text], "total": lines in the file}, plus "encoding" ("UTF-16" or "UTF-32") for a file saved that way.
+
+    A UTF-8 BOM is dropped first. A file that starts with a UTF-16 or UTF-32 BOM (Excel's "Unicode Text") is read
+    as that. A file that is UTF-8 throughout reads as UTF-8. A file with no UTF-8 line at all (beyond plain ASCII)
+    reads as Windows text (cp1252), as before. A UTF-8 file with a few lines that aren't UTF-8 (say one row pasted
+    in from an old Excel sheet) keeps its UTF-8 lines and reads only those lines as Windows text, so one bad line
+    doesn't garble every accent in the file. Old Mac line ends (bare CR) are read as line ends (see _line_ends)."""
+    for bom, codec, name in _WIDE_BOMS:
+        if data.startswith(bom):
+            text = _line_ends(data[len(bom):].decode(codec, errors="replace"))
+            return text, {"windows": "none", "lines": [], "total": text.count("\n") + 1, "encoding": name}
+    data = data.removeprefix(_BOM)
+    if b"\r" in data and len(_BARE_CR_BYTES.findall(data)) > data.count(b"\n"):
+        data = _BARE_CR_BYTES.sub(b"\n", data)
+    try:
+        return data.decode("utf-8"), {"windows": "none", "lines": [], "total": data.count(b"\n") + 1}
+    except UnicodeDecodeError:
+        pass
+    parts = data.split(b"\n")  # each part keeps its "\r" on a Windows file, so line ends come back as they were
+    bad: list[int] = []
+    good_utf8 = False
+    out: list[str] = []
+    for i, part in enumerate(parts, 1):
         try:
-            return data.decode(enc)
+            text = part.decode("utf-8")
+            if not part.isascii():
+                good_utf8 = True
         except UnicodeDecodeError:
-            continue
-    return data.decode("utf-8", errors="replace")
+            bad.append(i)
+            text = _windows_text(part)
+        out.append(text)
+    if not good_utf8:  # nothing here reads as UTF-8: a Windows file through and through
+        return _windows_text(data), {"windows": "all", "lines": [], "total": len(parts)}
+    return "\n".join(out), {"windows": "lines", "lines": bad, "total": len(parts)}
+
+
+def decode(data: bytes) -> str:
+    return decode_info(data)[0]
+
+
+def encoding_note(data: bytes, text: str | None = None) -> str:
+    """One plain line when some or all of the file wasn't UTF-8 and was read as Windows text, so the recruiter can
+    check those names and accents. Empty for a UTF-8 file. With the decoded text, a line is also given as the row
+    the import lists use, when the two differ (a cell with line breaks makes a row run over several lines)."""
+    text_now, info = decode_info(data)
+    if info.get("encoding"):
+        return (f"This file is saved as {info['encoding']} (Excel calls it \"Unicode Text\"), so it was read as "
+                f"{info['encoding']}. If names look wrong below, save it from Excel as \"CSV UTF-8\" and import "
+                "that instead.")
+    if info["windows"] == "all":
+        return ("This file isn't saved as UTF-8, so it was read as Windows text (Windows-1252). If accented names "
+                "look wrong below, save it from Excel as \"CSV UTF-8\" and import that instead.")
+    bad = info["lines"]
+    if not bad:
+        return ""
+    rows: dict[int, int] = {}
+    try:
+        spans = record_lines(text if text is not None else text_now)
+        for row, (a, b) in spans.items():
+            for ln in bad:
+                if a <= ln <= b:
+                    rows.setdefault(ln, row)
+    except (csv.Error, ValueError):
+        rows = {}
+    shown = bad[:5]
+    bits = [f"{ln:,}" + (f" (row {rows[ln]:,})" if ln in rows and rows[ln] != ln else "") for ln in shown]
+    listed = ", ".join(bits[:-1]) + (" and " if len(bits) > 1 else "") + bits[-1]
+    more = f", and {len(bad) - len(shown):,} more" if len(bad) > len(shown) else ""
+    n = len(bad)
+    return (f"{n:,} {'line' if n == 1 else 'lines'} of this file {'was' if n == 1 else 'were'} not UTF-8, so "
+            f"{'it was' if n == 1 else 'they were'} read as Windows text (Windows-1252): "
+            f"{'line' if n == 1 else 'lines'} {listed}{more}. The rest of the file was read as UTF-8. Check the "
+            f"names and accents on {'that line' if n == 1 else 'those lines'}.")
 
 
 def _norm_header(h: str) -> str:
@@ -170,17 +279,55 @@ _KNOWN_HEADERS = ({*FIRST_NAME, *FULL_NAME, *LAST_NAME} - {"first", "last", "con
     _norm_header(w) for _, ws in _HEADER_HINTS for w in ws}
 
 
-def _header_score(line: str) -> int:
-    """How many cells of this line read like column headers ('First Name', 'URL', 'Email Address')."""
-    best = 0
-    for delim in (",", ";", "\t"):
+DELIMITERS = (",", ";", "\t", "|")
+
+
+def _header_split(line: str) -> dict[str, tuple[int, int]]:
+    """For each delimiter: (cells that read like column headers, cells) when the line is split on it."""
+    out: dict[str, tuple[int, int]] = {}
+    for delim in DELIMITERS:
         try:
-            cells = next(csv.reader([line], delimiter=delim))
+            cells = next(csv.reader([line.rstrip("\r\n")], delimiter=delim))
         except (csv.Error, StopIteration):
             continue
-        if len(cells) >= 2:
-            best = max(best, sum(1 for c in cells if _norm_header(c) in _KNOWN_HEADERS))
-    return best
+        out[delim] = (sum(1 for c in cells if _norm_header(c) in _KNOWN_HEADERS) if len(cells) >= 2 else 0,
+                      len(cells))
+    return out
+
+
+def _header_score(line: str) -> int:
+    """How many cells of this line read like column headers ('First Name', 'URL', 'Email Address')."""
+    return max((score for score, _ in _header_split(line).values()), default=0)
+
+
+class _Split(csv.excel):
+    delimiter = ","
+
+
+def _dialect(text: str) -> Any:
+    """How to read this CSV (the preamble already dropped). csv.Sniffer guesses from a sample, but a sample cut
+    through a cell with line breaks can fool it (it then gives up, and comma was assumed). The header line knows
+    better: when the Sniffer fails, or another of , ; tab | splits the header into more column names than the
+    Sniffer's pick, or the Sniffer's pick leaves the header as one cell while another delimiter splits it, that
+    delimiter is used. With no delimiter to go on, it is a comma, as before."""
+    try:
+        sniffed: Any = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
+    except csv.Error:
+        sniffed = None
+    first = next((ln for ln in text.splitlines()[:30] if ln.strip()), "")
+    split = _header_split(first)
+    picked = sniffed.delimiter if sniffed is not None else ","
+    have = split.get(picked, (0, 1))
+    order = {d: i for i, d in enumerate(DELIMITERS)}
+    splits = [(score, cells, -order[d], d) for d, (score, cells) in split.items() if cells >= 2]
+    best = max(splits, default=None)
+    use = best[3] if best and (best[0] > have[0] or have[1] < 2) else picked
+    trust = sniffed is not None and use == sniffed.delimiter  # its other guesses go with its own delimiter only
+    # Quoting as Excel writes it ("" inside a quoted cell), whatever the Sniffer guessed: it says doublequote=False
+    # whenever its sample happens to hold no "", and a later cell with one would then split a row in two.
+    quote = sniffed.quotechar if trust and sniffed.quotechar in ('"', "'") else '"'
+    return type("_Picked", (_Split,), {"delimiter": use, "quotechar": quote,
+                                       "skipinitialspace": bool(trust and sniffed.skipinitialspace)})
 
 
 def _skip_preamble(text: str) -> str:
@@ -196,13 +343,30 @@ def _skip_preamble(text: str) -> str:
     return text
 
 
+UNREADABLE_CSV = ("Couldn't read this file as a CSV ({why}). Save it from Excel as \"CSV UTF-8 (Comma "
+                  "delimited)\" and import that instead.")
+
+
+def _unreadable(exc: csv.Error) -> ValueError:
+    """A plain error for a file csv can't read, in place of csv's own (a page shows it, the CLI prints it)."""
+    raw = str(exc)
+    if "new-line character" in raw:
+        why = "a line break sits inside a cell that has no quotes around it"
+    elif "field limit" in raw:
+        why = f"one cell is longer than {csv.field_size_limit():,} characters"
+    else:
+        why = raw.strip().rstrip(".") or "the reader stopped partway"
+    return ValueError(UNREADABLE_CSV.format(why=why))
+
+
 def read_csv(text: str) -> tuple[list[str], list[list[str]]]:
-    text = _skip_preamble(text)
+    """The header and the rows of a CSV's text. Raises ValueError, with a plain reason, for an empty file or one
+    csv can't read (never csv.Error)."""
+    text = _skip_preamble(_line_ends(text))
     try:
-        dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
-    except csv.Error:
-        dialect = csv.excel
-    rows = [r for r in csv.reader(io.StringIO(text), dialect) if any(c.strip() for c in r)]
+        rows = [r for r in csv.reader(io.StringIO(text), _dialect(text)) if any(c.strip() for c in r)]
+    except csv.Error as exc:
+        raise _unreadable(exc) from None
     if not rows:
         raise ValueError("That file looks empty.")
     header = [h.strip() for h in rows[0]]
@@ -214,21 +378,21 @@ def record_lines(text: str) -> dict[int, tuple[int, int]]:
     """Where each row of the file sits as lines in the file: {row number: (first line, last line)}. Row numbers are
     the ones the import lists use (the header is row 1, a blank line is not a row). A row whose cells hold line
     breaks spans several lines, so the file has more lines than rows."""
+    text = _line_ends(text)
     kept = _skip_preamble(text)
     offset = text.count("\n") - kept.count("\n")
-    try:
-        dialect = csv.Sniffer().sniff(kept[:4096], delimiters=",;\t")
-    except csv.Error:
-        dialect = csv.excel
-    reader = csv.reader(io.StringIO(kept), dialect)
     out: dict[int, tuple[int, int]] = {}
     n = 0
     before = 0
-    for r in reader:
-        start, before = before + 1, reader.line_num
-        if any(c.strip() for c in r):
-            n += 1
-            out[n] = (start + offset, before + offset)
+    try:
+        reader = csv.reader(io.StringIO(kept), _dialect(kept))
+        for r in reader:
+            start, before = before + 1, reader.line_num
+            if any(c.strip() for c in r):
+                n += 1
+                out[n] = (start + offset, before + offset)
+    except csv.Error as exc:
+        raise _unreadable(exc) from None
     return out
 
 
@@ -895,11 +1059,54 @@ def backup_label_path(backup: Path) -> Path:
 
 
 def prune_backups(reason: str = "import", keep: int = BACKUPS_KEPT) -> None:
-    """Keep the newest `keep` backups taken for this reason, and their labels."""
+    """Keep the newest `keep` backups taken for this reason, and their labels. Then remove every automatic backup
+    older than BACKUP_MAX_DAYS (see prune_old_backups)."""
     old = sorted(backups_dir().glob(f"{_backup_prefix(reason)}*.db"), key=lambda f: (f.stat().st_mtime, f.name))
     for f in old[:-keep] if keep > 0 else []:
         f.unlink(missing_ok=True)
         backup_label_path(f).unlink(missing_ok=True)
+    prune_old_backups()
+
+
+_BACKUP_STAMP = re.compile(r"-(\d{4}-\d{2}-\d{2}-\d{6})(?:-\d+)?\.db$")
+
+
+def _taken_at(f: Path) -> float:
+    """When a backup was taken (seconds since the epoch): the time in its name, else the file's own time."""
+    m = _BACKUP_STAMP.search(f.name)
+    if m:
+        try:
+            return datetime.strptime(m[1], "%Y-%m-%d-%H%M%S").timestamp()  # the name is in this computer's time
+        except (ValueError, OverflowError, OSError):
+            pass
+    try:
+        return f.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def prune_old_backups(days: float = BACKUP_MAX_DAYS, now: float | None = None) -> int:
+    """Remove automatic backups (and their labels) taken more than `days` ago, whatever they were taken for. The
+    single newest backup is never removed, however old, so there is always one to go back to. Returns how many went.
+    A file that can't be removed now (open in another program) is left for the next time."""
+    try:
+        files = [f for f in backups_dir().glob("before-*.db") if f.is_file()]
+    except OSError:
+        return 0
+    if len(files) < 2:
+        return 0
+    stamped = sorted(((_taken_at(f), f.name, f) for f in files), reverse=True)
+    cutoff = (datetime.now().timestamp() if now is None else now) - days * 86400
+    removed = 0
+    for when, _, f in stamped[1:]:  # the newest stays
+        if when < cutoff:
+            try:
+                f.unlink(missing_ok=True)
+                backup_label_path(f).unlink(missing_ok=True)
+                removed += 1
+            except OSError:
+                pass
+    return removed
 
 
 def drop_backup(backup: Path) -> None:
@@ -1524,6 +1731,7 @@ def _import(store: Store, header: list[str], rows: list[list[str]], mapping: lis
                 res = store.upsert_candidate(by="import", other_emails=more, **_keep_saved_history(store, data))
                 cand, created = res[0], bool(res[1])
         except Exception as exc:  # one bad row must never stop the rest
+            _log_row_error(rec["rows"][0] if rec["rows"] else None, "skipped", exc)
             if change in email_changes:
                 email_changes.remove(change)
             skipped.append(f"{label}: {_row_error(exc)}")
@@ -1576,6 +1784,7 @@ def _import(store: Store, header: list[str], rows: list[list[str]], mapping: lis
                         have.add(note)
                         notes += 1
             except Exception as exc:
+                _log_row_error(rec["rows"][0] if rec["rows"] else None, "note not saved", exc)
                 warned.append(f"{label}: note not saved ({exc})")
         for title, company, stage, any_status, row in rec["jobs"]:
             jobs = jobs or _Jobs(store, profile.get("jobs"), reopen=reopen_jobs)
@@ -1589,6 +1798,7 @@ def _import(store: Store, header: list[str], rows: list[list[str]], mapping: lis
                 read["stage"] += 1 if _stage_day(rec, (title, company, stage, any_status, row)) else 0
                 read["placed"] += 1
             except Exception as exc:
+                _log_row_error(row, "not added to a job", exc)
                 warned.append(f"Row {row}: not added to {title} ({exc})")
     mapped_cols = {i for i, m in enumerate(mapping) if m}
     not_imported = [h for i, h in enumerate(header) if i not in mapped_cols and h.strip()]
@@ -1836,11 +2046,20 @@ def from_a_file(entry: dict[str, Any] | None) -> bool:
             or d.get("imported") is True or "import_run" in d)
 
 
+# A stage entry that still stands: not a move that was undone since (it has "undone_at"), and not the entry an Undo
+# wrote to put the old stage back (it has "undo_of"). A move and its Undo cancel out, so a sync sees the person as
+# it did before the move. Every Undo of a stage move (one person, a bulk move, a close-out, a decision, Undo all AI)
+# goes through Store.undo_change, which marks the pair this way.
+_LIVE_STAGE = ("NOT (json_valid(coalesce(data, '{}')) AND (json_extract(coalesce(data, '{}'), '$.undone_at')"
+               " IS NOT NULL OR json_extract(coalesce(data, '{}'), '$.undo_of') IS NOT NULL))")
+
+
 def _file_wins(store: Store, app: dict[str, Any], stage_at: str | None) -> str | None:
     """None when a sync may move this person to the file's stage: their stage came from a file, or the file's
-    stage date is newer than the app's. Else why not ("moved here": someone moved them in the app since)."""
-    last = store._row("SELECT * FROM timeline WHERE candidate_id = ? AND job_id = ? AND kind = 'stage'"
-                      " ORDER BY id DESC LIMIT 1", (app["candidate_id"], app["job_id"]))
+    stage date is newer than the app's. Else why not ("moved here": someone moved them in the app since).
+    A move that was undone, and the Undo's own entry, don't count as moves (see _LIVE_STAGE)."""
+    last = store._row("SELECT * FROM timeline WHERE candidate_id = ? AND job_id = ? AND kind = 'stage' AND "
+                      + _LIVE_STAGE + " ORDER BY id DESC LIMIT 1", (app["candidate_id"], app["job_id"]))
     if last is None or from_a_file(last):
         return None
     if stage_at and stage_at > (app.get("stage_changed_at") or ""):
@@ -1868,11 +2087,13 @@ def _sync_move(store: Store, app: dict[str, Any], stage: str, at: str | None, ru
 
 def file_entries(store: Store) -> dict[tuple[int, int], dict[str, Any]]:
     """For each (candidate, job) whose newest stage entry an import or a sync wrote: when the app got it
-    (created_at, not the file's date) and which import it was (run)."""
+    (created_at, not the file's date) and which import it was (run). A move that was undone, and the Undo's own
+    entry, are passed over, as in _file_wins."""
     out: dict[tuple[int, int], dict[str, Any]] = {}
     for t in store._rows(
             """SELECT t.candidate_id, t.job_id, t.created_at, t.source, t.data FROM timeline t
-               JOIN (SELECT max(id) AS id FROM timeline WHERE kind = 'stage' AND job_id IS NOT NULL
+               JOIN (SELECT max(id) AS id FROM timeline WHERE kind = 'stage' AND job_id IS NOT NULL AND """
+            + _LIVE_STAGE + """
                      GROUP BY candidate_id, job_id) m ON m.id = t.id"""):
         if from_a_file(t):
             out[(t["candidate_id"], t["job_id"])] = {"created_at": t["created_at"],
@@ -2466,11 +2687,15 @@ def export_csv_bytes(store: Store, ids: Iterable[int] | None = None, include_pri
     return b"\xef\xbb\xbf" + export_csv(store, ids, include_private).encode("utf-8")
 
 
-def _notes_text(store: Store, candidate_id: int) -> str:
+def _notes_text(store: Store, candidate_id: int, job_id: int | None = None) -> str:
+    """Notes and the timeline as one cell, newest first. With job_id, only what was logged on that job (a Share file
+    for one job never carries a note about another client's job, or one logged with no job)."""
     out: list[str] = []
     size = 0
     mine = {*store.other_emails(candidate_id)}
     for t in store.timeline(candidate_id, limit=200):  # newest first
+        if job_id is not None and t.get("job_id") != job_id:
+            continue
         text = _export_note(t)
         if text is None:
             continue

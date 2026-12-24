@@ -16,6 +16,8 @@
 //                             form element and point at it with the form attribute)
 //   (Candidates table)        Shift-click a second row box to tick or untick every row between the two
 //   data-print                on a button: open the browser's print dialog (print or save as PDF)
+//   data-print-part="id"      with data-print: print only that element (each manager's section of a client update), by
+//                             marking it .print-this and the body .print-one for the print stylesheet until printing ends
 //   data-busy="message"       on a form: once sent, show the message in its [data-busy-note] and send it only once
 //                             (a submit button's own data-busy wins when that button sent it)
 //   data-decide="Out stage"   on the Decide form: before sending, confirm naming who gets the offer and who is
@@ -102,7 +104,19 @@
   });
 
   document.addEventListener("click", e => {
-    if (e.target.closest && e.target.closest("button[data-print]")) window.print();
+    const btn = e.target.closest && e.target.closest("button[data-print]");
+    if (!btn) return;
+    const part = btn.dataset.printPart && document.getElementById(btn.dataset.printPart);
+    if (!part) { window.print(); return; }
+    const clear = () => {
+      document.body.classList.remove("print-one");
+      document.querySelectorAll(".print-this").forEach(el => el.classList.remove("print-this"));
+    };
+    clear();
+    part.classList.add("print-this");
+    document.body.classList.add("print-one");
+    window.addEventListener("afterprint", clear, { once: true });
+    window.print();
   });
 
   // Follow-up steps form: "Add a step" shows the next empty row; a box with data-check-all ticks every person in its form.

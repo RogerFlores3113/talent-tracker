@@ -493,6 +493,9 @@ section.welcome.panel { margin-bottom: var(--space-5); }
   html, body, main { background: #fff; background-image: none; color: #000; margin: 0; padding: 0; max-width: none; }
   .panel { border: none; box-shadow: none; background: none; padding: 0; margin: 0 0 var(--space-4); }
   .code { border: none; background: #fff; color: #000; font-size: 12pt; white-space: pre-wrap; }
+  /* One manager's section of a client update printed alone (data-print-part): the others, and the page's
+     whole-client line, stay off the paper. */
+  body.print-one .report-part:not(.print-this), body.print-one .page-head .sub { display: none !important; }
 }
 /* Onsite loops on Today: one card, its sessions inside */
 .sessions { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-1); }

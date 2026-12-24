@@ -4,11 +4,19 @@ All notable changes to Talent Search. Newest first.
 
 ## [Unreleased]
 
+### Security
+- Update installs the new version with that release's own installer, fetched from its tag, never from the main branch. When the release's tag isn't known, Update links to the download page instead of running anything.
+- Talent Search no longer connects Claude Desktop or Codex by itself the first time it opens. Press Connect on the Connect page, or run `talent-search connect-found`. The install script still connects the AI apps it finds, prints which ones, and skips it with `--no-connect` (`-NoConnect` on Windows).
+- app.log rolls over at 1 MB and keeps three older copies, all readable by your account only on Mac and Linux. A row that fails to import is logged by row number and error type only, never with its names, emails or cells.
+- The build pipeline can only change the repository when it publishes a release.
+
 ### Look
 - Talent Search has its own app icon now, on Windows, macOS and Linux, and as the browser tab icon, instead of the default Python icon.
 
 ### Privacy
 - Bug reports and the Claude Desktop connection report now take out your username in file paths, your computer's name, keys and tokens, IP addresses and the contents of AI messages in Claude Desktop's log, on top of names, emails, phone numbers, links and note text. The page you were on is trimmed to its path.
+- A Data Protection Notice is in docs/PRIVACY.md and linked from the README. It lists everything the app keeps and every way data can leave your computer.
+- The Privacy page now says that the downloaded app adds itself to Claude Desktop and Codex the first time it opens, and how to undo that.
 
 ### Docs
 - The README is rewritten for release, with install steps per system, a features list and a plain privacy section. Developer notes moved to docs/DEVELOPING.md.

@@ -115,7 +115,8 @@ def test_onsite_loop_is_not_a_replacement_and_names_each_session(store):
             for h, s in enumerate(("Onsite: system design", "Onsite: coding", "Onsite: values"))]
     assert all("warning" not in o for o in outs) and "one loop" in outs[2]["note"]
     status = actions.job_status_text(store, job["id"])
-    assert "3 interviews:" in status and "Onsite: system design" in status and "Onsite: values" in status
+    # The status update goes to the client: each session reads as its round name only (cycle 20).
+    assert "3 interviews:" in status and status.count(" Onsite") == 3 and "system design" not in status
     other = structured(call(server, "log_activity", candidate_id=dana, kind="interview", summary="Debrief",
                             when=(day + timedelta(days=2)).isoformat(), job_id=job["id"]))
     assert "replaces it" in other["warning"]
@@ -214,7 +215,8 @@ def test_interviewer_shows_on_today_timeline_and_status(store):
     iv = out["logged"]["id"]
     row = next(i for i in actions.action_items(store)["items"] if i["kind"] == "interview")
     assert "with Priya Raman" in row["detail"]
-    assert "(HM screen, with Priya Raman)" in actions.job_status_text(store, job["id"])
+    status = actions.job_status_text(store, job["id"])  # client-facing: a neutral round name, no interviewer
+    assert "(Interview)" in status and "Priya Raman" not in status
     assert "Interviewer: Priya Raman" in local_client(store).get(f"/candidates/{dana}").text
     res = call(server, "update_interview", interview_id=iv, interviewer="Sam Lee")
     assert "Interviewer for Dana Okafor's interview (HM screen): Sam Lee" in text(res)
@@ -239,7 +241,7 @@ def test_status_digest_by_hiring_manager(store):
     actions.set_inhouse(store, True)
     # In-house, the company's page has one update per hiring manager, each with its own Copy.
     page = c.get("/clients/lumen-health").text
-    parts = page.split('<div class="report-part">')[1:]
+    parts = page.split('<div class="report-part"')[1:]
     heads = [p.split("<h3>")[1].split("</h3>")[0] for p in parts]
     assert sorted(heads) == ["Dana Whitfield", "Priya Raman"]
     priya = parts[heads.index("Priya Raman")]

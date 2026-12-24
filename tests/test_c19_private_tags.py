@@ -361,7 +361,7 @@ def test_migration_from_v13_keeps_data_and_adds_private_tags(tmp_path):
     con.execute("ALTER TABLE candidates DROP COLUMN private_tags")
     from talent.store import _MIGRATIONS  # v14 is the last step, wherever the version comments sit
     at = next(i for i, m in enumerate(_MIGRATIONS, start=1) if isinstance(m, str) and "ADD COLUMN private_tags" in m)
-    assert at == len(_MIGRATIONS)
+    assert at <= len(_MIGRATIONS)  # c20-b added a step after it
     con.execute(f"PRAGMA user_version = {at - 1}")
     con.commit()
     con.close()

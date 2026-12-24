@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 import csv
 import io
 
-from . import importers, picks, searchquery
+from . import importers, picks, private_tags, searchquery
 from .searchquery import years_of_experience
 from .store import Store, stage_outcome
 from .xlsx import Colored, Link, Sheet, build_workbook
@@ -66,10 +66,13 @@ def half_years(y: float | None) -> float | None:
 
 
 def public_picks(store: Store, hl: Iterable[tuple[str, str]]) -> list[tuple[str, str]]:
-    """Highlight picks for a file that may be sent on: a pick named like a private tag is dropped, since it can never
-    match a skill and its name must not be printed."""
-    names = {n.casefold() for n in store.private_tag_names()}
-    return [(n, c) for n, c in hl if n.casefold() not in names] if names else list(hl)
+    """Highlight picks for a file that may be sent on: a pick named like a private tag (on the remembered list, or
+    private on anyone) is dropped, since it can never match a skill and its name must not be printed anywhere in a
+    shared file. With nothing left, the file has no Highlighted picks line."""
+    names = private_tags.private_names(store)
+    if not names:
+        return list(hl)
+    return [(n, c) for n, c in hl if picks.is_title(n) or not private_tags.is_private(store, n, names)]
 
 
 def hl_words(hl: Iterable[tuple[str, str]]) -> str:
@@ -193,6 +196,12 @@ def csv_in_order(store: Store, ids: list[int], hl: Iterable[tuple[str, str]] = (
     body = [tidy(r) for r in body]
     if not include_notes and notes_at >= 0:
         body = [r[:notes_at] + r[notes_at + 1:] for r in body]
+    elif notes_at >= 0:  # a file that may be sent on: a private tag name typed in a note never goes out
+        names = private_tags.private_names(store)
+        if names:
+            for r in body:
+                if notes_at < len(r):
+                    r[notes_at] = private_tags.scrub_note(store, r[notes_at], names)
     by_id = dict(zip((c["id"] for c in mine), body))
     by_person = {c["id"]: c for c in mine}
     out = io.StringIO()
@@ -250,11 +259,32 @@ def share_filename(job: dict[str, Any] | None = None, now: datetime | None = Non
     return f"shortlist-{'-'.join(parts) + '-' if parts else ''}{stamp(now)}.xlsx"
 
 
-def _latest_note(store: Store, candidate_id: int) -> str:
+def _latest_note(store: Store, candidate_id: int, job_id: int | None = None) -> str:
+    """The newest note, or with job_id the newest note logged on that job (never one on another job or with none)."""
     for t in store.timeline(candidate_id, limit=200):  # newest first
+        if job_id is not None and t.get("job_id") != job_id:
+            continue
         if t["kind"] == "note" and (t.get("body") or "").strip():
             return t["body"]
     return ""
+
+
+def share_note(store: Store, candidate_id: int, mode: str, *, job_id: int | None = None, include_contact: bool = False,
+               names: set[str] | None = None) -> tuple[str, int]:
+    """(the note text a Share file holds for this person, how many contact details were taken out of it). mode is
+    "latest" or "all". With a job picked, only that job's notes; with none, notes from any job (the Share page and the
+    file's About sheet say so). Private tag names written in a note never go out, and email addresses, phone numbers
+    and profile links are taken out unless include_contact, as in About and work history."""
+    if mode == "latest":
+        text = _latest_note(store, candidate_id, job_id)
+    elif mode == "all":
+        text = importers._notes_text(store, candidate_id, job_id)
+    else:
+        return "", 0
+    text = private_tags.scrub_note(store, text, private_tags.private_names(store) if names is None else names)
+    if include_contact:
+        return text, 0
+    return strip_contact(text)
 
 
 def _pick_people(store: Store, people: list[dict[str, Any]], job: dict[str, Any] | None, include_rejected: bool,
@@ -404,7 +434,8 @@ def share_table(store: Store, ids: list[int], *, include_contact: bool = False, 
             continue
     people, stage_of, left_out, not_in_job = _pick_people(store, people, job, include_rejected)
     records = []
-    scrubbed = 0
+    scrubbed = note_scrubbed = 0
+    names = private_tags.private_names(store) if notes in ("latest", "all") else set()
     for c in people:
         hist = store.work_history(c["id"])
         y = half_years(years_of_experience([(h["start"], h["end"]) for h in hist]))
@@ -424,17 +455,17 @@ def share_table(store: Store, ids: list[int], *, include_contact: bool = False, 
             rec["Email"], rec["Phone"] = c.get("email") or "", c.get("phone") or ""
         if c["id"] in no_notes:
             rec["Notes"] = ""
-        elif notes == "all":
-            rec["Notes"] = importers._notes_text(store, c["id"])
-        elif notes == "latest":
-            rec["Notes"] = _latest_note(store, c["id"])
+        elif notes in ("latest", "all"):
+            rec["Notes"], n3 = share_note(store, c["id"], notes, job_id=job["id"] if job else None,
+                                          include_contact=include_contact, names=names)
+            note_scrubbed += n3
         records.append(rec)
     cols = [(h, w) for h, w in SHARE_COLS
             if (h != "Stage" or (job and any(c["id"] in stage_of for c in people))) and (h != "Matched picks" or hl) and (h not in ("Email", "Phone") or include_contact)
             and (h != "Notes" or notes in ("latest", "all"))]
     headers, rows, widths = _assemble(cols, records, keep=["Name"])
     return {"headers": headers, "rows": rows, "widths": widths, "job": job, "left_out_rejected": left_out,
-            "left_out_not_in_job": not_in_job, "contact_removed": scrubbed,
+            "left_out_not_in_job": not_in_job, "contact_removed": scrubbed, "note_contact_removed": note_scrubbed,
             "hl": hl, "contact": include_contact, "notes": notes}
 
 
@@ -471,15 +502,24 @@ def share_workbook(store: Store, ids: list[int], *, include_contact: bool = Fals
         gone.append(f"{n} {'person' if n == 1 else 'people'} not in this job")
     if gone:
         about.append(("People left out", "; ".join(gone)))
-    if t["contact_removed"]:
-        n = t["contact_removed"]
+    with_notes = notes != "none" and "Notes" in headers
+    if with_notes:
+        about.append(("Notes", f"Only notes on {job['title']}" if job else
+                      "From every job, and notes on no job, since no job was picked: they may be about another client's "
+                      "job. Read them before you forward the file"))
+    if t["contact_removed"] or t["note_contact_removed"]:
+        n = t["contact_removed"] + t["note_contact_removed"]
+        where = "About, work history and notes" if t["note_contact_removed"] else "About and work history"
         about.append(("Contact details", f"{n} email address{'' if n == 1 else 'es'}, phone number{'' if n == 1 else 's'} or profile "
-                      f"link{'' if n == 1 else 's'} taken out of About and work history"))
+                      f"link{'' if n == 1 else 's'} taken out of {where}"))
     about.append(("Included", ", ".join(headers)))
+    if with_notes:
+        left_out.append("private tag names written in notes")
     about.append(("Left out", ", ".join(left_out + ["colors", "internal review marks", "columns with nothing in them"])))
-    about.append(("Copied as written", "About, work history" + (", notes" if notes != "none" else "")
-                  + ("" if include_contact else " (email addresses, phone numbers and profile links in About and work "
-                     "history are taken out)") + ". Read them before you forward the file."))
+    texts = "About, work history" + (" and notes" if with_notes else "")
+    about.append(("Copied as written", texts
+                  + ("" if include_contact else f" (email addresses, phone numbers and profile links in {texts} are "
+                     "taken out)") + ". Read them before you forward the file."))
     note = " ".join((note or "").split())[:300]
     title = f"{note}, as of {stamp(made)}" if note else ""  # the title row is the note: no note, no title row
     sheet = Sheet("Candidates", headers, body, preamble=[title] if title else [], widths=t["widths"], big_preamble=True)
@@ -550,16 +590,28 @@ def about_preview(store: Store, ids: Iterable[int], limit: int = 400) -> dict[in
     return out
 
 
-def note_preview(store: Store, ids: Iterable[int], limit: int = 80) -> dict[int, dict[str, str]]:
-    """For the Share page: for each person the first `limit` characters of the note text that would go in the file,
-    for "latest" (the newest note) and "all" (notes and the timeline), exactly as they would be written."""
-    out: dict[int, dict[str, str]] = {}
+def note_preview(store: Store, ids: Iterable[int], limit: int = 80) -> dict[int, dict[str, dict[str, str]]]:
+    """For the Share page: for each person, and for each job the file could be for (key "" is no job, then each job
+    they are in), the first `limit` characters of the note text that would go in the file, exactly as it would be
+    written: "latest" (the newest note) and "all" (notes and the timeline) with contact details taken out, and
+    "latest_full" and "all_full" for a file with email and phone."""
+    names = private_tags.private_names(store)
+    out: dict[int, dict[str, dict[str, str]]] = {}
     for cid in dict.fromkeys(ids):
         try:
             store.get_candidate(cid)
         except Exception:
             continue
-        out[cid] = {"latest": _cut(_latest_note(store, cid), limit), "all": _cut(importers._notes_text(store, cid), limit)}
+        jobs = [None, *[r["job_id"] for r in store._rows(
+            "SELECT job_id FROM applications WHERE candidate_id = ? ORDER BY job_id", (cid,))]]
+        per: dict[str, dict[str, str]] = {}
+        for jid in jobs:
+            v: dict[str, str] = {}
+            for mode in ("latest", "all"):
+                v[mode] = _cut(share_note(store, cid, mode, job_id=jid, names=names)[0], limit)
+                v[mode + "_full"] = _cut(share_note(store, cid, mode, job_id=jid, include_contact=True, names=names)[0], limit)
+            per["" if jid is None else str(jid)] = v
+        out[cid] = per
     return out
 
 

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import color_bubble %}
-{% block title %}{{ 'Hiring manager comparison' if hm else 'Compare people' }} · Talent Search{% endblock %}
+{% block title %}{{ 'Hiring manager comparison' if hm else 'Compare people' }}{% if hm and hm_job_title %}: {{ hm_job_title }}{% endif %} · Talent Search{% endblock %}
 {% macro skill_chip(s) -%}
 <span class="chip{{ ' hl' if s.pos >= 0 }}"{% if s.pos >= 0 %} data-hl="{{ hl_colors[hl[s.pos]] }}"{% endif %}{% if s.saved %} title="Saved as {{ s.saved }}"{% endif %}>{{ s.name }}{% if s.saved %}<span class="sr-only"> (saved as {{ s.saved }})</span>{% endif %}{% if s.count %}<span class="sk-n">, {{ s.count }} of {{ s.of }}</span>{% endif %}{% if s.pos >= 0 %}<span class="sr-only"> (highlighted {{ hl_colors[hl[s.pos]] }})</span>{% endif %}</span>
 {%- endmacro %}
@@ -9,8 +9,21 @@
 {%- endmacro %}
 {% block bodyclass %}{{ 'compare-full' if d and d.people | length >= 4 }}{% endblock %}
 {% block body %}
-<h1 id="compare-h1" tabindex="-1" data-focus-here>{{ 'Hiring manager comparison' if hm else 'Compare people' }}</h1>
-{% if not d %}
+<h1 id="compare-h1" tabindex="-1" data-focus-here>{{ 'Hiring manager comparison' if hm else 'Compare people' }}{% if hm and hm_job_title %}: <span id="hm-job">{{ hm_job_title }}</span>{% endif %}</h1>
+{% if hm_choose is defined and hm_choose is not none %}
+<section class="panel" id="hm-choose" aria-labelledby="hm-choose-h">
+  <h2 id="hm-choose-h">Which job is this page for?</h2>
+  {% if hm_job_missing %}<p role="status">That job is not saved any more.</p>{% endif %}
+  {% if hm_choose %}
+  <p>The hiring manager view is about one job: it shows only the people still in play in it, and never names other jobs or stages.
+  {% if hm_choose_shared %}These people are in more than one job together. Pick the one this page is for.{% else %}These people share no job. Here is every job any of them is in; people not in the one you pick are left out.{% endif %}</p>
+  <ul class="plain" id="hm-jobs">{% for j in hm_choose %}<li><a href="{{ j.href }}">{{ j.job }}</a></li>{% endfor %}</ul>
+  {% else %}
+  <p>None of these people is in a job yet. The hiring manager view is about one job, so add them to it first.</p>
+  {% endif %}
+  <p><a href="{{ full_href }}">Back to the full comparison</a></p>
+</section>
+{% elif not d %}
 <section class="panel" id="compare-empty">
   <p>{{ message }}</p>
   <p class="fine">Tick two to six people in the Candidates table, then press Compare in the bar under the color chips.</p>
@@ -21,9 +34,9 @@
 <p class="fine">Side by side: {{ people | length }} people.{% if capped and not hm %} You chose {{ total }} people, so this shows the first {{ people | length }}. Compare fewer to choose which ones.{% endif %}{% if d.missing and not hm %} {{ d.missing | length }} chosen {{ 'person is' if d.missing | length == 1 else 'people are' }} no longer saved and left out.{% endif %}</p>
 
 {% if hm %}
-<p class="fine no-print" id="hm-note">Hiring manager view. Hides your notes, contact dates, labels and links back to this app. About text is shown as written: read it before you send this. Only stages still in play are shown. Use your browser's Print to print it.</p>
+<p class="fine no-print" id="hm-note">Hiring manager view. Hides your notes, contact dates, labels and links back to this app. About text is shown as written: read it before you send this. Only people still in play in this job are shown, and no other job or stage is named. Use your browser's Print to print it.</p>
 {% if hm_left_out %}<p class="fine" id="hm-left-out" role="status">{{ hm_left_out }}</p>{% endif %}
-<form method="get" action="/candidates/compare" id="hm-about-form" class="no-print"><input type="hidden" name="ids" value="{{ hm_form_ids }}">{% if hm_form_hl %}<input type="hidden" name="hl" value="{{ hm_form_hl }}">{% endif %}<input type="hidden" name="view" value="hm"></form>
+<form method="get" action="/candidates/compare" id="hm-about-form" class="no-print"><input type="hidden" name="ids" value="{{ hm_form_ids }}">{% if hm_form_hl %}<input type="hidden" name="hl" value="{{ hm_form_hl }}">{% endif %}{% if hm_form_job %}<input type="hidden" name="job" value="{{ hm_form_job }}">{% endif %}<input type="hidden" name="view" value="hm"></form>
 <p class="acts no-print" id="hm-actions"><a class="btn" id="hm-about" href="{{ about_href }}">{{ 'Show About' if no_about else 'Hide About' }}</a>{% if not no_about %} <button class="btn" type="submit" form="hm-about-form" id="hm-about-some">Hide About for the people ticked</button>{% endif %} <a href="{{ full_href }}">Back to the full comparison</a></p>
 {% else %}
 <div id="compare-actions" class="acts compare-actions no-print" role="group" aria-label="What to do with this comparison">
@@ -86,7 +99,7 @@
       {%- elif key == 'added' -%}
         {{ p.created_at | date }}
       {%- elif key == 'links' -%}
-        {% if p.links %}<ul class="plain">{% for l in p.links %}<li><a href="{{ l.url }}" target="_blank" rel="noopener noreferrer">{{ l.label }}<span class="sr-only"> of {{ p.name }} (opens in a new tab)</span></a></li>{% endfor %}</ul>{% else %}<span class="muted">None saved</span>{% endif %}
+        {% if p.links %}<ul class="plain">{% for l in p.links %}<li>{% if l.url | web_href %}<a href="{{ l.url | web_href }}" target="_blank" rel="noopener noreferrer">{{ l.label }}<span class="sr-only"> of {{ p.name }} (opens in a new tab)</span></a>{% else %}{{ l.label }}: {{ l.url }}{% endif %}</li>{% endfor %}</ul>{% else %}<span class="muted">None saved</span>{% endif %}
       {%- elif key == 'about' -%}
         {% if p.id in hide_about_ids %}<span class="muted">About hidden</span>
         {% elif p.about | length > 160 and hm %}<p class="about-full">{{ p.about }}</p>
